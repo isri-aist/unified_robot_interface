@@ -15,6 +15,16 @@ enum class ControlMode
   TORQUE
 };
 
+/// What `Controller::jointNames` looks up.
+enum class JointNamesOf
+{
+  /// A robot the controller has, by its name in the controller.
+  ROBOT,
+  /// A RobotModule, loaded by its module name (e.g. `JVRC1`), whether or not
+  /// the controller has a robot built from it.
+  MODULE
+};
+
 /// Control framework run by `uri manager`, loaded as a backend plugin.
 ///
 /// Implement it to support a controller other than mc_rtc (see
@@ -71,6 +81,17 @@ public:
 
   /// Latest command for `robot` in the given mode.
   virtual std::vector<double> command(const std::string & robot, ControlMode mode) const = 0;
+
+  /// Reference joint order of a robot the controller has (`of` is
+  /// `JointNamesOf::ROBOT`, `name` is the robot's name) or of a RobotModule
+  /// (`of` is `JointNamesOf::MODULE`, `name` is the module's name). This is
+  /// the order of every joint vector exchanged with the controller for that
+  /// robot, and the order a part's driver uses for that module.
+  ///
+  /// Throws `std::invalid_argument` if the controller has no robot named
+  /// `name`, or no RobotModule named `name` can be loaded. The message names
+  /// it, e.g. `Unknown robot 'callm'` or `Unknown robot module 'CallM'`.
+  virtual std::vector<std::string> jointNames(JointNamesOf of, const std::string & name) const = 0;
 };
 
 } // namespace robot_controller

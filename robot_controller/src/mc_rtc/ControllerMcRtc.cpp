@@ -1,5 +1,7 @@
 #include <robot_controller/mc_rtc/ControllerMcRtc.h>
 
+#include <mc_rbdyn/RobotLoader.h>
+
 #include <stdexcept>
 
 namespace robot_controller
@@ -166,6 +168,31 @@ std::vector<double> ControllerMcRtc::command(const std::string & robot_name, Con
   }
 
   return values;
+}
+
+std::vector<std::string> ControllerMcRtc::jointNames(JointNamesOf of, const std::string & name) const
+{
+  if(of == JointNamesOf::ROBOT)
+  {
+    const auto & robots = impl_->controller().robots();
+    if(!robots.hasRobot(name))
+    {
+      throw std::invalid_argument("Unknown robot '" + name + "'");
+    }
+    return robots.robot(name).refJointOrder();
+  }
+  if(!mc_rbdyn::RobotLoader::has_robot(name))
+  {
+    throw std::invalid_argument("Unknown robot module '" + name + "'");
+  }
+  try
+  {
+    return mc_rbdyn::RobotLoader::get_robot_module(name)->ref_joint_order();
+  }
+  catch(const mc_rtc::LoaderException & e)
+  {
+    throw std::invalid_argument("Unknown robot module '" + name + "': " + e.what());
+  }
 }
 
 extern "C"
