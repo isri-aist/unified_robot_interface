@@ -35,18 +35,29 @@ std::filesystem::path selfExe()
   return exe;
 }
 
+void stopProcesses(const std::unordered_map<std::string, pid_t> & processes);
+
 } // namespace
 
-RobotManager::RobotManager() : gconfig_(mc_rtc::Configuration{}) {};
+RobotManager::RobotManager() = default;
 
-RobotManager::RobotManager(const std::string & mc_config_path, const std::atomic<bool> & interrupt)
-: gconfig_(mc_control::MCGlobalController::GlobalConfiguration(mc_config_path))
+template<typename MakeController>
+RobotManager::RobotManager(const mc_rtc::Configuration & config,
+                           double timestep,
+                           MakeController && make_controller,
+                           const std::atomic<bool> & interrupt)
+: timestep_(timestep)
 {
-  processGConfig(gconfig_);
-  fmt::print("{}\n", gconfig_.config("Robots").dump(true, true));
+  // Own a copy: processConfig() fills defaults in place.
+  config_.load(config);
+  processConfig();
+  fmt::print("{}\n", config_("Robots").dump(true, true));
 
-  const std::string backend = gconfig_.config("Controller", std::string{"mc_rtc"});
-  controller_ = controller_loader_.create(backend, gconfig_.config.dump());
+  controller_ = std::forward<MakeController>(make_controller)(config_);
+  if(!controller_)
+  {
+    throw std::invalid_argument("[RobotManager] No controller backend given");
+  }
 
   // // Connect to the signal
   // auto & mc_controller = controller_->controller();
@@ -60,7 +71,42 @@ RobotManager::RobotManager(const std::string & mc_config_path, const std::atomic
   //     });
 
   init(interrupt);
-};
+}
+
+RobotManager::RobotManager(const std::string & mc_config_path, const std::atomic<bool> & interrupt)
+: RobotManager(mc_control::MCGlobalController::GlobalConfiguration(mc_config_path), interrupt)
+{
+}
+
+RobotManager::RobotManager(const mc_control::MCGlobalController::GlobalConfiguration & gconfig,
+                           const std::atomic<bool> & interrupt)
+: RobotManager(
+      gconfig.config,
+      gconfig.timestep,
+      [this](const mc_rtc::Configuration & config)
+      {
+        const std::string backend = config("Controller", std::string{"mc_rtc"});
+        return controller_loader_.create(backend, config.dump());
+      },
+      interrupt)
+{
+}
+
+RobotManager::RobotManager(const mc_rtc::Configuration & config,
+                           std::unique_ptr<robot_controller::Controller> controller,
+                           const std::atomic<bool> & interrupt)
+: RobotManager(
+      config,
+      config("Timestep", controller ? controller->timeStep() : 0.0),
+      [&controller](const mc_rtc::Configuration &)
+      {
+        // Not from a plugin: destroy it with delete.
+        return robot_controller::ControllerLoader::ControllerPtr(controller.release(),
+                                                                 {[](robot_controller::Controller * c) { delete c; }});
+      },
+      interrupt)
+{
+}
 
 RobotManager::~RobotManager()
 {
@@ -92,26 +138,26 @@ RobotManager::~RobotManager()
   fmt::print("RobotManager shutdown complete.\n");
 }
 
-bool RobotManager::autostartEnabled(const mc_rtc::Configuration & robot_config)
+bool RobotManager::autostartEnabled(const mc_rtc::Configuration & part_config)
 {
-  return robot_config.has("robot_interface") && robot_config("robot_interface").has("autostart")
-         && static_cast<bool>(robot_config("robot_interface")("autostart"));
+  return part_config.has("robot_interface") && part_config("robot_interface").has("autostart")
+         && static_cast<bool>(part_config("robot_interface")("autostart"));
 }
 
-pid_t RobotManager::spawnRobotInterface(const std::string & robot_name, const mc_rtc::Configuration & robot_config)
+pid_t RobotManager::spawnRobotInterface(const std::string & part_name, const mc_rtc::Configuration & part_config)
 {
   // posix_spawn below passes the parent environment, so the interface inherits URI_DRIVER_PATH.
   mc_rtc::Configuration iface_config;
-  iface_config.add("name", robot_name);
-  iface_config.add("network_interface", robot_config("network_interface"));
-  iface_config.add("robot_interface", robot_config("robot_interface"));
-  iface_config.add("controller", robot_config("controller"));
+  iface_config.add("name", part_name);
+  iface_config.add("network_interface", part_config("network_interface"));
+  iface_config.add("robot_interface", part_config("robot_interface"));
+  iface_config.add("controller", part_config("controller"));
   if(!driver_paths_.empty())
   {
     iface_config.add("driver_paths", driver_paths_);
   }
 
-  const auto config_path = std::filesystem::temp_directory_path() / ("robot_manager_" + robot_name + "_interface.yaml");
+  const auto config_path = std::filesystem::temp_directory_path() / ("robot_manager_" + part_name + "_interface.yaml");
   iface_config.save(config_path.string());
 
   auto bin_path = selfExe();
@@ -120,8 +166,8 @@ pid_t RobotManager::spawnRobotInterface(const std::string & robot_name, const mc
     bin_path = "uri"; // fall back to PATH lookup
   }
 
-  fmt::print("[RobotManager] Spawning co-located robot_interface for '{}': {} interface -c {} -n {}\n", robot_name,
-             bin_path.string(), config_path.string(), robot_name);
+  fmt::print("[RobotManager] Spawning co-located robot_interface for '{}': {} interface -c {} -n {}\n", part_name,
+             bin_path.string(), config_path.string(), part_name);
 
   // posix_spawn (rather than fork()+exec()) avoids duplicating this process's
   // other threads (GUI server, ROS, ...) into the child: fork() in a
@@ -136,25 +182,36 @@ pid_t RobotManager::spawnRobotInterface(const std::string & robot_name, const mc
                              const_cast<char *>("-c"),
                              const_cast<char *>(config_path_str.c_str()),
                              const_cast<char *>("-n"),
-                             const_cast<char *>(robot_name.c_str()),
+                             const_cast<char *>(part_name.c_str()),
                              nullptr};
 
   pid_t pid = 0;
   int err = posix_spawnp(&pid, bin_path_str.c_str(), nullptr, nullptr, argv.data(), environ);
   if(err != 0)
   {
-    fmt::print("[RobotManager][error] posix_spawn failed while spawning robot_interface for '{}': {}\n", robot_name,
+    fmt::print("[RobotManager][error] posix_spawn failed while spawning robot_interface for '{}': {}\n", part_name,
                std::strerror(err));
     return -1;
   }
 
-  spawned_interfaces_[robot_name] = pid;
+  spawned_interfaces_[part_name] = pid;
   return pid;
 }
 
 void RobotManager::stopSpawnedInterfaces()
 {
-  for(const auto & [robot_name, pid] : spawned_interfaces_)
+  stopProcesses(spawned_interfaces_);
+  spawned_interfaces_.clear();
+}
+
+namespace
+{
+
+/// SIGTERM each spawned robot_interface (part name -> pid), wait for it, and
+/// SIGKILL it if it does not exit.
+void stopProcesses(const std::unordered_map<std::string, pid_t> & processes)
+{
+  for(const auto & [robot_name, pid] : processes)
   {
     if(pid <= 0)
     {
@@ -172,7 +229,7 @@ void RobotManager::stopSpawnedInterfaces()
     }
   }
 
-  for(const auto & [robot_name, pid] : spawned_interfaces_)
+  for(const auto & [robot_name, pid] : processes)
   {
     if(pid <= 0)
     {
@@ -253,15 +310,15 @@ void RobotManager::stopSpawnedInterfaces()
       break;
     }
   }
-
-  spawned_interfaces_.clear();
 }
+
+} // namespace
 
 void RobotManager::init(const std::atomic<bool> & interrupt)
 {
   fmt::print("manager init start\n");
 
-  mc_rtc::Configuration robots_config = gconfig_.config("Robots");
+  mc_rtc::Configuration robots_config = config_("Robots");
 
   /* Start Zenoh Router if necessary */
   if(robots_config.dump().find("zenoh") != std::string::npos)
@@ -269,28 +326,29 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     launchZenohRouter();
   }
 
-  /* Set up robot interface and communication*/
-  for(auto & robot_name : robots_config.keys())
+  /* Map each robot's parts onto it, then set up one interface per part */
+  for(const auto & robot_config : robot_configs_)
   {
-    fmt::print("manager init robot {}\n", robot_name);
+    fmt::print("manager init robot {}\n", robot_config.name);
+    auto & robot =
+        *robots_.emplace(robot_config.name, std::make_unique<RobotParts>(robot_config, *controller_)).first->second;
 
-    if(interfaces_.count(robot_name) != 0)
+    for(const auto & part : robot_config.parts)
     {
-      fmt::print("[RobotManger][error] Skip already exists robot interface {}\n", robot_name);
-      continue;
-    }
+      if(interfaces_.count(part.name) != 0)
+      {
+        fmt::print("[RobotManger][error] Skip already exists robot interface {}\n", part.name);
+        continue;
+      }
 
-    mc_rtc::Configuration robot_config{robots_config(robot_name)};
-
-    if(robot_config.has("module"))
-    {
-      const std::string module_name = robot_config("module");
+      // The part's settings: what its interface is built from and delivers.
+      mc_rtc::Configuration part_config = part.config;
       try
       {
-        auto rm = mc_rbdyn::RobotLoader::get_robot_module(module_name);
+        auto rm = mc_rbdyn::RobotLoader::get_robot_module(part.module);
         if(!rm->grippers().empty())
         {
-          mc_rtc::Configuration grippers_config = robot_config.add("grippers");
+          mc_rtc::Configuration grippers_config = part_config.add("grippers");
           for(const auto & gripper : rm->grippers())
           {
             grippers_config.add(gripper.name, gripper.joints);
@@ -299,29 +357,30 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
       }
       catch(const std::exception & e)
       {
-        fmt::print("[RobotManager][warning] Could not load module '{}' for robot '{}' to check for grippers: {}\n",
-                   module_name, robot_name, e.what());
+        fmt::print("[RobotManager][warning] Could not load module '{}' for part '{}' to check for grippers: {}\n",
+                   part.module, part.name, e.what());
       }
-    }
 
-    if(autostartEnabled(robot_config))
-    {
-      spawnRobotInterface(robot_name, robot_config);
-    }
+      if(autostartEnabled(part_config))
+      {
+        spawnRobotInterface(part.name, part_config);
+      }
 
-    std::unique_ptr<RobotInterfaceBase> interface = RobotInterfaceFactory::makeInterface(robot_name, robot_config);
-    if(!interface)
-    {
-      continue;
-    }
+      std::unique_ptr<RobotInterfaceBase> interface = RobotInterfaceFactory::makeInterface(part.name, part_config);
+      if(!interface)
+      {
+        continue;
+      }
+      interface->setRobot(robot);
 
-    interfaces_.try_emplace(robot_name, std::move(interface));
+      interfaces_.try_emplace(part.name, std::move(interface));
+    }
   }
 
   /* Send init query to each robot_interface process (query/reply: waits for driver load confirmation). */
   // TODO: adding wait time like this might be a bad fix. Need a better robot-is-ready detection
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  std::vector<std::string> failed_robots;
+  std::vector<std::string> failed_parts;
   for(auto & [robot_name, interface] : interfaces_)
   {
     // Driver constructors may block for a while.
@@ -350,7 +409,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
       fmt::print("[RobotManager][error] Init query to robot_interface '{}' timed out after {} attempts — is the "
                  "process running? Skipping this robot.\n",
                  robot_name, max_attempts);
-      failed_robots.push_back(robot_name);
+      failed_parts.push_back(robot_name);
       continue;
     }
 
@@ -358,17 +417,43 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     if(reply_str != "OK")
     {
       fmt::print("[RobotManager][error] Robot '{}' init failed: {} — skipping.\n", robot_name, reply_str);
-      failed_robots.push_back(robot_name);
+      failed_parts.push_back(robot_name);
       continue;
     }
 
     fmt::print("[RobotManager] Robot '{}' driver loaded successfully", robot_name);
   }
 
-  for(const auto & name : failed_robots)
+  // A failed part fails its whole robot: drop the robot with all its parts,
+  // and stop the parts' interfaces spawned here. Half a robot is never run.
+  std::unordered_map<std::string, pid_t> dropped_processes;
+  for(const auto & robot_config : robot_configs_)
   {
-    interfaces_.erase(name);
+    const auto failed_part =
+        std::find_if(robot_config.parts.begin(), robot_config.parts.end(), [&](const PartConfig & part)
+                     { return std::find(failed_parts.begin(), failed_parts.end(), part.name) != failed_parts.end(); });
+    if(failed_part == robot_config.parts.end())
+    {
+      continue;
+    }
+    if(robot_config.parts.size() > 1)
+    {
+      fmt::print("[RobotManager][error] Part '{}' of robot '{}' failed — skipping robot '{}' and all its parts.\n",
+                 failed_part->name, robot_config.name, robot_config.name);
+    }
+    for(const auto & part : robot_config.parts)
+    {
+      interfaces_.erase(part.name);
+      if(auto pid = spawned_interfaces_.find(part.name); pid != spawned_interfaces_.end())
+      {
+        dropped_processes.insert(*pid);
+        spawned_interfaces_.erase(pid);
+      }
+    }
+    // After its parts' interfaces, which point into it.
+    robots_.erase(robot_config.name);
   }
+  stopProcesses(dropped_processes);
 
   if(interfaces_.empty())
   {
@@ -435,7 +520,7 @@ void RobotManager::launchZenohRouter()
 
   // Installed with uri (robot_manager/etc/zenoh_router.json5), unless the config names another file
   const std::string zenoh_config_path =
-      gconfig_.config("ZenohRouter", mc_rtc::Configuration{})("configuration", std::string{URI_ZENOH_ROUTER_CONFIG});
+      config_("ZenohRouter", mc_rtc::Configuration{})("configuration", std::string{URI_ZENOH_ROUTER_CONFIG});
   if(!std::filesystem::exists(zenoh_config_path))
   {
     throw std::runtime_error(fmt::format("[RobotManager] Zenoh router config not found: {}. Install uri, or set "
@@ -453,87 +538,22 @@ void RobotManager::launchZenohRouter()
 
 // TODO: move all configuration processing (defaults, validation, DriverPaths)
 // out of RobotManager into its own component; Removing dependency on mc_rtc
-void RobotManager::processGConfig(mc_control::MCGlobalController::GlobalConfiguration & gconfig)
+void RobotManager::processConfig()
 {
-  if(!gconfig.config.has("Robots"))
+  if(!config_.has("Robots"))
   {
     throw std::runtime_error(
         fmt::format("No `Robots` section in the configuration, see etc/mc_rtc.yaml for an example\n"));
   }
 
-  fmt::print("manager processGConfig 1\n");
+  fmt::print("manager processConfig 1\n");
 
-  driver_paths_ = robot_interface::driverPathsFromConfig(gconfig.config, "DriverPaths", "mc_rtc configuration");
+  driver_paths_ = robot_interface::driverPathsFromConfig(config_, "DriverPaths", "mc_rtc configuration");
 
-  mc_rtc::Configuration robots_config = gconfig.config("Robots");
-  for(auto & robot_name : robots_config.keys())
-  {
-    mc_rtc::Configuration robot_config{gconfig.config("Robots")(robot_name)};
+  // Defaults and validation per part; flat entries are robots of one part.
+  robot_configs_ = readRobots(config_("Robots"), timestep_);
 
-    // Copy config setting from a previous robot
-    if(robot_config.has("base"))
-    {
-      mc_rtc::Configuration base_config{};
-      base_config.load(robots_config(robot_config("base")));
-      base_config.load(robot_config);
-      robot_config.load(base_config);
-    }
-
-    if(!robot_config.has("module"))
-    {
-      throw std::runtime_error(fmt::format("Missing 'module' configuration for robot '{}'\n", robot_name));
-    }
-
-    // Defaults to the mc_rtc Timestep.
-    if(!robot_config.has("controller"))
-    {
-      robot_config.add("controller");
-    }
-    if(!robot_config("controller").has("mode"))
-    {
-      robot_config("controller").add("mode", std::string{"position"});
-    }
-    if(!robot_config("controller").has("time_step"))
-    {
-      robot_config("controller").add("time_step", gconfig.timestep);
-    }
-
-    // robot_interface section carries the driver name and robot-side ip/port.
-    if(robot_config.has("robot_interface"))
-    {
-      if(!robot_config("robot_interface").has("driver"))
-      {
-        throw std::runtime_error(
-            fmt::format("Missing 'robot_interface.driver' configuration for robot '{}'\n", robot_name));
-      }
-      if(!robot_config("robot_interface").has("ip"))
-      {
-        throw std::runtime_error(
-            fmt::format("Missing 'robot_interface.ip' configuration for robot '{}'\n", robot_name));
-      }
-      if(!robot_config("robot_interface").has("port"))
-      {
-        throw std::runtime_error(
-            fmt::format("Missing 'robot_interface.port' configuration for robot '{}'\n", robot_name));
-      }
-    }
-    else
-    {
-      throw std::runtime_error(fmt::format("Missing 'robot_interface' configuration for robot '{}'\n", robot_name));
-    }
-
-    // TODO: is "network_interface" only include "protocol"?
-    if(!robot_config.has("network_interface"))
-    {
-      robot_config.add("network_interface");
-    }
-    if(!robot_config("network_interface").has("protocol"))
-    {
-      robot_config("network_interface").add("protocol", std::string{"zenoh/shm"});
-    }
-  }
-
-  fmt::print("manager processGConfig done\n");
+  fmt::print("manager processConfig done\n");
 }
 
 void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interrupt)
@@ -559,7 +579,10 @@ void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interr
       return;
     }
 
-    for(auto & [robot_name, interface] : interfaces_) interface->updateSensors(*controller_);
+    // Each part writes its state into its robot, then each robot passes its
+    // merged state on (and is initialized once every part has sent one).
+    for(auto & [part_name, interface] : interfaces_) interface->updateSensors(*controller_);
+    for(auto & [robot_name, robot] : robots_) robot->updateSensors(*controller_);
 
     // A lost robot leaves the controller running on stale state: stop. The
     // other robots' interfaces hold their robot once commands stop.

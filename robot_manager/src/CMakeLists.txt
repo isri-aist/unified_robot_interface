@@ -1,8 +1,9 @@
 include(GNUInstallDirs)
 
 # Robot Interface
-set(INTERFACE_SRC robot_interface/RobotInterfaceFactory.cpp
-                  robot_interface/FMInterfaceTemplate.cpp
+set(INTERFACE_SRC
+    robot_interface/RobotInterfaceFactory.cpp
+    robot_interface/FMInterfaceTemplate.cpp robot_interface/RobotParts.cpp
 )
 
 add_library(robot_interface SHARED ${INTERFACE_SRC})

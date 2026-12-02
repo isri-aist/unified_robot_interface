@@ -3,6 +3,7 @@
 #include <robot_comm/Communication.h>
 #include <robot_comm/CommunicationFactory.h>
 #include <robot_controller/Controller.h>
+#include <robot_interface/RobotParts.h>
 
 #include <mc_rtc/Configuration.h>
 
@@ -18,16 +19,20 @@ enum ControlMode
   TORQUE
 };
 
-/// Manager-side proxy of one robot: turns its State messages into controller
-/// inputs and the controller output into Command messages. Subclass it for
-/// robots that need custom behavior (see docs/RobotManager.md).
+/// Manager-side proxy of one part (see GLOSSARY.md, Part): turns the part's
+/// State messages into its robot's state, and its robot's command into the
+/// part's Command messages, through the RobotParts set with setRobot(). Each
+/// part is an interface of its own: own name and Zenoh key, own init
+/// handshake, own delivered configuration. Subclass it for parts that need
+/// custom behavior (see docs/RobotManager.md).
 class RobotInterfaceBase
 {
 public:
   RobotInterfaceBase() = default;
 
-  /// \param name Robot name (its key under `Robots:`).
-  /// \param config The robot's configuration entry.
+  /// \param name Part name (PartConfig::name; for a flat entry, the robot's
+  /// key under `Robots:`).
+  /// \param config The part's settings (PartConfig::config).
   /// \param buffer_size Size of the state buffer.
   RobotInterfaceBase(std::string name, mc_rtc::Configuration config, uint8_t buffer_size)
   : name_(std::move(name)), config_(std::move(config)), dt_(config_("controller")("time_step")),
@@ -43,21 +48,26 @@ public:
   virtual void reset() = 0;
   virtual void stop() = 0;
 
-  /// Pass the latest robot state to the controller.
+  /// Write the part's latest state into its robot (robot().setState()). The
+  /// manager then passes the robot's merged state to `gc`
+  /// (RobotParts::updateSensors()).
   virtual void updateSensors(robot_controller::Controller & gc) = 0;
-  /// Send the controller's command to the robot.
+  /// Send the part its share of its robot's command
+  /// (robot().command(name(), mode, gc)), in the part's `controller.mode`.
+  /// Sends nothing until the robot is initialized.
   virtual void updateControl(robot_controller::Controller & gc) = 0;
 
-  /// True once the robot's first state has been passed to the controller.
-  /// The controller only runs once every robot is initialized.
+  /// True once the part's robot has been initialized in the controller,
+  /// that is once every part of the robot has sent a first state. The
+  /// controller only runs once every robot is initialized.
   [[nodiscard]] virtual bool isInitialized() const
   {
     return true;
   }
 
-  /// Why the connection to the robot counts as lost, or empty while it is
-  /// fine. The manager stops the controller as soon as one robot reports an
-  /// error. Updated by updateSensors().
+  /// Why the connection to the part counts as lost, or empty while it is
+  /// fine. The manager stops the controller as soon as one part reports an
+  /// error, naming the part. Updated by updateSensors().
   [[nodiscard]] virtual std::string connectionError() const
   {
     return {};
@@ -84,23 +94,38 @@ public:
   // TODO: use loadConfig instead of constructor to process
   void loadConfig(const mc_rtc::Configuration & config);
 
-  /// Set the communication used to talk to the robot.
+  /// Set the communication used to talk to the part's `uri interface`.
   void setCommunication(std::unique_ptr<robot_comm::Communication> communication)
   {
     communication_ = std::move(communication);
   }
 
-  /// Robot name.
+  /// The robot this part belongs to. Set by the manager once, after
+  /// construction and before the first updateSensors(); it outlives the
+  /// interface.
+  void setRobot(RobotParts & robot)
+  {
+    robot_ = &robot;
+  }
+
+  /// The robot this part belongs to (see setRobot()). Undefined before
+  /// setRobot().
+  [[nodiscard]] RobotParts & robot() const
+  {
+    return *robot_;
+  }
+
+  /// Part name: the interface's name and Zenoh key.
   [[nodiscard]] const std::string & name() const
   {
     return name_;
   }
-  /// The robot's configuration entry.
+  /// The part's settings (PartConfig::config), delivered by the init query.
   [[nodiscard]] const mc_rtc::Configuration & config() const
   {
     return config_;
   }
-  /// Robot control period [s] (`controller.time_step`).
+  /// The part's control period [s] (`controller.time_step`).
   [[nodiscard]] double dt() const
   {
     return dt_;
@@ -110,7 +135,7 @@ public:
     return buffer_size_;
   }
 
-  /// Communication used to talk to the robot.
+  /// Communication used to talk to the part's `uri interface`.
   [[nodiscard]] robot_comm::Communication & communication()
   {
     return *communication_;
@@ -129,6 +154,8 @@ private:
   std::vector<double> command_{};
 
   std::unique_ptr<robot_comm::Communication> communication_{};
+
+  RobotParts * robot_ = nullptr;
 
 protected:
   ControlMode control_mode_ = POSITION;
