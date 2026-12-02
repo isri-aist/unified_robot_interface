@@ -1,0 +1,6 @@
+# RobotDriverFake config for the ur5e part of CallM: the UR5e module's six
+# joints (shoulder_pan, shoulder_lift, elbow, wrist_1, wrist_2, wrist_3),
+# starting in an elbow-up posture.
+joints: 6
+q0: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]
+period: 0.002

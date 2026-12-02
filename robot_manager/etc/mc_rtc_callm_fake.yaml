@@ -1,0 +1,40 @@
+# CallM with the fake driver for both parts: a smoke test without hardware.
+# Run from the uri repository root (config_path below is relative):
+#   uri manager -c robot_manager/etc/mc_rtc_callm_fake.yaml
+MainRobot: CallM            # one robot, from the CallM module (mc_callm)
+Enabled: CallMController
+Timestep: 0.002
+
+LogPolicy: threaded
+
+Robots:
+  callm:
+    module: CallM
+    parts:
+      triorb:
+        module: TriOrb
+        prefix: ""            # CallM is built on the TriOrb: its names are unprefixed
+        controller:
+          mode: velocity      # the base takes [vx, vy, wz]
+          time_step: 0.002
+        network_interface:
+          protocol: zenoh
+        robot_interface:
+          driver: RobotDriverFake
+          ip: ""              # ignored by the fake driver
+          port: 0
+          config_path: robot_manager/etc/fake_triorb.yaml   # relative to the directory uri manager runs in
+          autostart: true
+      ur5e:                   # prefix defaults to ur5e_
+        module: UR5e
+        controller:
+          mode: position
+          time_step: 0.002
+        network_interface:
+          protocol: zenoh
+        robot_interface:
+          driver: RobotDriverFake
+          ip: ""
+          port: 0
+          config_path: robot_manager/etc/fake_ur5e.yaml
+          autostart: true

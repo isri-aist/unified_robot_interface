@@ -1,0 +1,39 @@
+# CallM on its hardware, as one robot with two parts: the TriOrb base
+# (velocity mode) and the UR5e arm (position mode). The previous two-robot
+# setup is in mc_rtc_callm.yaml.
+#   uri manager -c robot_manager/etc/mc_rtc_callm_robot.yaml
+MainRobot: CallM            # one robot, from the CallM module (mc_callm)
+Enabled: CallMController
+Timestep: 0.002
+
+LogPolicy: threaded
+
+Robots:
+  callm:
+    module: CallM
+    parts:
+      triorb:
+        module: TriOrb
+        prefix: ""            # CallM is built on the TriOrb: its names are unprefixed
+        controller:
+          mode: velocity      # the base takes [vx, vy, wz]
+          time_step: 0.002
+        network_interface:
+          protocol: zenoh
+        robot_interface:
+          driver: RobotDriverTriOrb
+          ip: /dev/triorb     # serial device
+          port: 0
+          autostart: true
+      ur5e:                   # prefix defaults to ur5e_
+        module: UR5e
+        controller:
+          mode: position
+          time_step: 0.002
+        network_interface:
+          protocol: zenoh
+        robot_interface:
+          driver: RobotDriverRTDE
+          ip: localhost       # the arm's address
+          port: 0
+          autostart: true
