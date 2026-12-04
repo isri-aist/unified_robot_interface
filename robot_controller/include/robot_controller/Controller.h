@@ -15,13 +15,17 @@ enum class ControlMode
   TORQUE
 };
 
-/// What `Controller::jointNames` looks up.
+/// Whose joint names `Controller::jointNames` returns.
 enum class JointNamesOf
 {
-  /// A robot the controller has, by its name in the controller.
+  /// A robot the controller has, looked up by its name in the controller
+  /// (its name under `Robots:`, e.g. `callm`). The answer is that robot's
+  /// reference joint order.
   ROBOT,
-  /// A RobotModule, loaded by its module name (e.g. `JVRC1`), whether or not
-  /// the controller has a robot built from it.
+  /// A RobotModule, looked up by its module name (e.g. `JVRC1`, `UR5e`),
+  /// whether or not the controller has a robot built from it. The module is
+  /// loaded if needed; the answer is the module's own reference joint order,
+  /// with its unprefixed joint names.
   MODULE
 };
 
@@ -82,15 +86,30 @@ public:
   /// Latest command for `robot` in the given mode.
   virtual std::vector<double> command(const std::string & robot, ControlMode mode) const = 0;
 
-  /// Reference joint order of a robot the controller has (`of` is
-  /// `JointNamesOf::ROBOT`, `name` is the robot's name) or of a RobotModule
-  /// (`of` is `JointNamesOf::MODULE`, `name` is the module's name). This is
-  /// the order of every joint vector exchanged with the controller for that
-  /// robot, and the order a part's driver uses for that module.
+  /// Joint names, in reference joint order, of a robot or of a RobotModule.
+  ///
+  /// - `JointNamesOf::ROBOT`: `name` is a robot of the controller. Returns
+  ///   the robot's reference joint order, the order of every joint vector
+  ///   exchanged with the controller for that robot (`setEncoderValues`,
+  ///   `command`, ...). For a robot with several parts these are the joints
+  ///   of the whole robot, each part's joints carrying that part's prefix
+  ///   (ADR 0006). mc_rtc: `mc_rbdyn::Robot::refJointOrder()`.
+  /// - `JointNamesOf::MODULE`: `name` is a RobotModule name. Returns the
+  ///   module's reference joint order, the order a part's driver uses for its
+  ///   joints, without any prefix. mc_rtc:
+  ///   `mc_rbdyn::RobotModule::ref_joint_order()` of the module loaded through
+  ///   `mc_rbdyn::RobotLoader`.
+  ///
+  /// `uri manager` calls it once per robot and once per part at startup,
+  /// before the control loop, to map each part's joints onto its robot's
+  /// joints and to check that every joint of the robot has exactly one part
+  /// (ADR 0005). It is not called in the real-time loop.
   ///
   /// Throws `std::invalid_argument` if the controller has no robot named
-  /// `name`, or no RobotModule named `name` can be loaded. The message names
-  /// it, e.g. `Unknown robot 'callm'` or `Unknown robot module 'CallM'`.
+  /// `name` (`ROBOT`), or no RobotModule named `name` can be loaded
+  /// (`MODULE`). The message names it: `Unknown robot 'callm'` or
+  /// `Unknown robot module 'CallM'`. A module name is never resolved as a
+  /// robot name, and the other way round.
   virtual std::vector<std::string> jointNames(JointNamesOf of, const std::string & name) const = 0;
 };
 
