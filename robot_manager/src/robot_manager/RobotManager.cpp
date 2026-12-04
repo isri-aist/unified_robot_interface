@@ -170,7 +170,7 @@ pid_t RobotManager::spawnRobotInterface(const std::string & part_name, const mc_
     bin_path = "uri"; // fall back to PATH lookup
   }
 
-  fmt::print("[RobotManager] Spawning co-located robot_interface for '{}': {} interface -c {} -n {}\n", part_name,
+  fmt::print("[RobotManager] Spawning co-located robot_interface for part '{}': {} interface -c {} -n {}\n", part_name,
              bin_path.string(), config_path.string(), part_name);
 
   // posix_spawn (rather than fork()+exec()) avoids duplicating this process's
@@ -193,7 +193,7 @@ pid_t RobotManager::spawnRobotInterface(const std::string & part_name, const mc_
   int err = posix_spawnp(&pid, bin_path_str.c_str(), nullptr, nullptr, argv.data(), environ);
   if(err != 0)
   {
-    fmt::print("[RobotManager][error] posix_spawn failed while spawning robot_interface for '{}': {}\n", part_name,
+    fmt::print("[RobotManager][error] posix_spawn failed while spawning robot_interface for part '{}': {}\n", part_name,
                std::strerror(err));
     return -1;
   }
@@ -215,25 +215,25 @@ namespace
 /// SIGKILL it if it does not exit.
 void stopProcesses(const std::unordered_map<std::string, pid_t> & processes)
 {
-  for(const auto & [robot_name, pid] : processes)
+  for(const auto & [part_name, pid] : processes)
   {
     if(pid <= 0)
     {
       continue;
     }
 
-    fmt::print("[RobotManager] Stopping robot_interface '{}' (pid {})\n", robot_name, pid);
+    fmt::print("[RobotManager] Stopping the robot_interface of part '{}' (pid {})\n", part_name, pid);
 
     if(::kill(pid, SIGTERM) != 0 && errno != ESRCH)
     {
       fmt::print(stderr,
                  "[RobotManager][warning] Failed to signal "
-                 "robot_interface '{}' (pid {}): {}\n",
-                 robot_name, pid, std::strerror(errno));
+                 "the robot_interface of part '{}' (pid {}): {}\n",
+                 part_name, pid, std::strerror(errno));
     }
   }
 
-  for(const auto & [robot_name, pid] : processes)
+  for(const auto & [part_name, pid] : processes)
   {
     if(pid <= 0)
     {
@@ -268,8 +268,8 @@ void stopProcesses(const std::unordered_map<std::string, pid_t> & processes)
         {
           fmt::print(stderr,
                      "[RobotManager][warning] waitpid failed for "
-                     "robot_interface '{}' (pid {}): {}\n",
-                     robot_name, pid, std::strerror(errno));
+                     "the robot_interface of part '{}' (pid {}): {}\n",
+                     part_name, pid, std::strerror(errno));
         }
 
         break;
@@ -284,16 +284,16 @@ void stopProcesses(const std::unordered_map<std::string, pid_t> & processes)
     }
 
     fmt::print(stderr,
-               "[RobotManager][warning] robot_interface '{}' "
+               "[RobotManager][warning] The robot_interface of part '{}' "
                "(pid {}) did not exit after SIGTERM, sending SIGKILL\n",
-               robot_name, pid);
+               part_name, pid);
 
     if(::kill(pid, SIGKILL) != 0 && errno != ESRCH)
     {
       fmt::print(stderr,
                  "[RobotManager][warning] Failed to kill "
-                 "robot_interface '{}' (pid {}): {}\n",
-                 robot_name, pid, std::strerror(errno));
+                 "the robot_interface of part '{}' (pid {}): {}\n",
+                 part_name, pid, std::strerror(errno));
     }
 
     while(::waitpid(pid, &status, 0) < 0)
@@ -307,8 +307,8 @@ void stopProcesses(const std::unordered_map<std::string, pid_t> & processes)
       {
         fmt::print(stderr,
                    "[RobotManager][warning] Final waitpid failed for "
-                   "robot_interface '{}' (pid {}): {}\n",
-                   robot_name, pid, std::strerror(errno));
+                   "the robot_interface of part '{}' (pid {}): {}\n",
+                   part_name, pid, std::strerror(errno));
       }
 
       break;
@@ -359,7 +359,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
       robot_of_part.emplace(part.name, robot_config.name);
       if(interfaces_.count(part.name) != 0)
       {
-        fmt::print("[RobotManger][error] Skip already exists robot interface {}\n", part.name);
+        fmt::print("[RobotManager][error] Part '{}' already has an interface, skipping it\n", part.name);
         continue;
       }
 
@@ -408,15 +408,15 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
   /* Send init query to each robot_interface process (query/reply: waits for driver load confirmation). */
   // TODO: adding wait time like this might be a bad fix. Need a better robot-is-ready detection
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  for(auto & [robot_name, interface] : interfaces_)
+  for(auto & [part_name, interface] : interfaces_)
   {
-    if(failed_robots.count(robot_of_part.at(robot_name)) != 0)
+    if(failed_robots.count(robot_of_part.at(part_name)) != 0)
     {
       continue; // Its robot is dropped anyway.
     }
     // Driver constructors may block for a while.
     constexpr auto init_query_timeout = std::chrono::seconds(60);
-    const std::string init_topic = robot_name + "/init";
+    const std::string init_topic = part_name + "/init";
     auto config_payload = interface->communication().serializer()->serialize(interface->config().dump());
 
     // The first reply may be lost while Zenoh discovers a freshly spawned peer.
@@ -426,33 +426,34 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     {
       if(attempt > 0)
       {
-        fmt::print("[robot_manager] Retrying init query to '{}' (attempt {}/{})…\n", robot_name, attempt + 1,
-                   max_attempts);
+        fmt::print("[robot_manager] Retrying init query to the robot_interface of {} (attempt {}/{})…\n",
+                   describePart(part_name), attempt + 1, max_attempts);
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
       }
-      fmt::print("[robot_manager] Querying robot_interface '{}' (waiting up to {} s)…\n", robot_name,
+      fmt::print("[robot_manager] Querying the robot_interface of {} (waiting up to {} s)…\n", describePart(part_name),
                  init_query_timeout.count());
       reply = interface->communication().query(init_topic, config_payload, init_query_timeout);
     }
 
     if(!reply)
     {
-      fmt::print("[RobotManager][error] Init query to robot_interface '{}' timed out after {} attempts — is the "
-                 "process running? Skipping this robot.\n",
-                 robot_name, max_attempts);
-      failed_parts.push_back(robot_name);
+      fmt::print("[RobotManager][error] Init query to the robot_interface of {} timed out after {} attempts — is the "
+                 "process running? Skipping its robot.\n",
+                 describePart(part_name), max_attempts);
+      failed_parts.push_back(part_name);
       continue;
     }
 
     const std::string reply_str(reply->begin(), reply->end());
     if(reply_str != "OK")
     {
-      fmt::print("[RobotManager][error] Robot '{}' init failed: {} — skipping.\n", robot_name, reply_str);
-      failed_parts.push_back(robot_name);
+      fmt::print("[RobotManager][error] Driver of {} failed to load: {} — skipping its robot.\n",
+                 describePart(part_name), reply_str);
+      failed_parts.push_back(part_name);
       continue;
     }
 
-    fmt::print("[RobotManager] Robot '{}' driver loaded successfully", robot_name);
+    fmt::print("[RobotManager] Driver of {} loaded successfully\n", describePart(part_name));
   }
 
   // A failed part fails its whole robot: drop the robot with all its parts,
@@ -495,7 +496,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
   /* Check timestep compatifibility between mc_rtc and robot */
   double controller_s = controller_->timeStep();
   size_t max_step_size{0};
-  for(auto & [robot_name, interface] : interfaces_)
+  for(auto & [part_name, interface] : interfaces_)
   {
     double cycle_s = interface->dt();
     auto cycle_ns = static_cast<size_t>(cycle_s * 1e9);
@@ -504,20 +505,20 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     {
       throw std::runtime_error(fmt::format("[RobotManager][error] mc_rtc cannot run faster than the control "
                                            "frequency of {} (RobotTimeStep= {}s, Timestep={}s)\n",
-                                           describePart(robot_name), cycle_s, controller_s));
+                                           describePart(part_name), cycle_s, controller_s));
     }
 
     if(controller_ns % cycle_ns != 0)
     {
       throw std::runtime_error(fmt::format("[RobotManager][error] mc_rtc timestep must be a multiple of the control "
                                            "loop frequency of {} (RobotTimeStep= {}s, Timestep={}s)\n",
-                                           describePart(robot_name), cycle_s, controller_s));
+                                           describePart(part_name), cycle_s, controller_s));
     }
 
     size_t step_size = controller_ns / cycle_ns;
     size_t freq = std::ceil(1 / controller_s);
-    size_t robot_freq = std::ceil(1 / cycle_s);
-    fmt::print("[RobotManager] mc_rtc running at {}Hz, robot running at {}Hz\n", freq, robot_freq);
+    size_t part_freq = std::ceil(1 / cycle_s);
+    fmt::print("[RobotManager] mc_rtc running at {}Hz, part running at {}Hz\n", freq, part_freq);
 
     if(max_step_size < step_size)
     {
@@ -533,7 +534,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
   /* Init threads */
   controller_->start();
 
-  for(auto & [robot_name, interface] : interfaces_)
+  for(auto & [part_name, interface] : interfaces_)
   {
     auto * interface_ptr = interface.get();
     threads_.emplace_back([&, this, interface_ptr]()
@@ -568,7 +569,7 @@ void RobotManager::launchZenohRouter()
 }
 
 // TODO: move all configuration processing (defaults, validation, DriverPaths)
-// out of RobotManager into its own component; Removing dependency on mc_rtc
+// out of RobotManager into its own class; Removing dependency on mc_rtc
 void RobotManager::processConfig()
 {
   if(!config_.has("Robots"))
@@ -615,14 +616,16 @@ void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interr
     for(auto & [part_name, interface] : interfaces_) interface->updateSensors(*controller_);
     for(auto & [robot_name, robot] : robots_) robot->updateSensors(*controller_);
 
-    // A lost robot leaves the controller running on stale state: stop. The
-    // other robots' interfaces hold their robot once commands stop.
-    for(auto & [robot_name, interface] : interfaces_)
+    // A lost part leaves the controller running on its robot's stale state:
+    // stop. The other parts' interfaces hold their machine once commands stop.
+    for(auto & [part_name, interface] : interfaces_)
     {
       if(const auto error = interface->connectionError(); !error.empty())
       {
-        fmt::print(stderr, "[RobotManager][error] Lost connection to robot '{}': {}. Stopping the controller.\n",
-                   robot_name, error);
+        const auto & robot_name = interface->robot().name();
+        const auto lost = part_name == robot_name ? fmt::format("robot '{}'", robot_name)
+                                                  : fmt::format("part '{}' of robot '{}'", part_name, robot_name);
+        fmt::print(stderr, "[RobotManager][error] Lost connection to {}: {}. Stopping the controller.\n", lost, error);
         controller_->stop();
         return;
       }
@@ -642,7 +645,7 @@ void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interr
     }
     start_cv_.notify_all();
 
-    for(auto & [robot_name, interface] : interfaces_) interface->updateControl(*controller_);
+    for(auto & [part_name, interface] : interfaces_) interface->updateControl(*controller_);
     step++;
   }
 }

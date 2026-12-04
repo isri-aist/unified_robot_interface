@@ -24,7 +24,7 @@ uri manager -c /path/to/mc_rtc.yaml
 | `robot_manager::readRobots`, `robot_manager::RobotParts` | `robot_manager/src/robot_interface/RobotParts.cpp` | Reads `Robots:` into robots and parts; maps each part's joints onto its robot, merges the parts' states and splits the robot's command |
 | `robot_manager::RobotInterfaceBase` | `robot_manager/include/robot_interface/RobotInterfaceBase.h` | Abstract manager-side proxy of one part (`updateSensors`, `updateControl`) |
 | `robot_manager::FMInterfaceTemplate` | `robot_manager/src/robot_interface/FMInterfaceTemplate.cpp` | Default proxy: forwards `State` to mc_rtc and mc_rtc's output as `Command` |
-| `robot_manager::RobotInterfaceFactory` | `robot_manager/src/robot_interface/RobotInterfaceFactory.cpp` | Picks the proxy implementation from the robot's `interface:` key |
+| `robot_manager::RobotInterfaceFactory` | `robot_manager/src/robot_interface/RobotInterfaceFactory.cpp` | Picks the proxy implementation from the part's `interface:` key |
 | `robot_controller::Controller` | `robot_controller/include/robot_controller/Controller.h` | Abstract controller backend; `ControllerMcRtc` wraps `MCGlobalController` |
 
 ## Configuration reference
@@ -91,15 +91,15 @@ These are the keys of a flat entry, and of each part under `parts:`.
 | `interface` | no | `interface_template` | Manager-side proxy implementation (`RobotInterfaceFactory`) |
 | `base` | no | none | Copy another robot's entry, then apply this entry's keys on top. Flat entries only. |
 | `prefix` | no | `<part>_` | Parts only: prepended to the names of the part's module to get their names in the robot. See [the prefix rule](#robots-with-several-parts). |
-| `controller.mode` | no | `position` | Command type sent to the robot |
-| `controller.time_step` | no | `Timestep` | Robot interface control period in seconds. Can differ between robots. |
+| `controller.mode` | no | `position` | Command type sent to the part |
+| `controller.time_step` | no | `Timestep` | Robot interface control period in seconds. Can differ between parts. |
 | `network_interface.protocol` | no | `zenoh/shm` | See [Communication](docCommunication.html) |
 | `network_interface.connection_timeout_ms` | no | `100` | See [Connection loss](#connection-loss) |
 | `robot_interface.driver` | **yes** | none | Driver plugin class, e.g. `RobotDriverRTDE` |
 | `robot_interface.ip` | **yes** | none | Passed to the driver's `create()`. Required even for drivers that ignore it. |
 | `robot_interface.port` | **yes** | none | Same as `ip` |
 | `robot_interface.config_path` | no | `""` | Passed to the driver's `create()` for driver-specific settings |
-| `robot_interface.autostart` | no | `false` | `uri manager` spawns and stops the robot's `uri interface` itself |
+| `robot_interface.autostart` | no | `false` | `uri manager` spawns and stops the part's `uri interface` itself |
 
 ### Robots with several parts
 
@@ -166,15 +166,15 @@ For every part, `uri` checks the timing at startup and refuses to start if a
 rule is broken, with an error naming the part and its robot:
 
 - `Timestep` ≥ `controller.time_step`: mc_rtc cannot run faster than the
-  robot.
+  part.
 - `Timestep` is an exact multiple of `controller.time_step`.
 
-The main loop ticks at the robot period and calls mc_rtc's `run()` every
+The main loop ticks at the part period and calls mc_rtc's `run()` every
 `Timestep / time_step` ticks. For example, `Timestep: 0.005` with
 `time_step: 0.001` gives a 1 kHz loop and mc_rtc at 200 Hz. Between mc_rtc
 runs, the last command is sent again.
 
-> The main loop period is taken from the **first** robot. With several robots,
+> The main loop period is taken from the **first** part. With several parts,
 > give them the same `time_step`.
 
 ## Startup sequence
@@ -194,9 +194,9 @@ runs, the last command is sent again.
      [startup checks](#startup-checks).
    - Read the grippers from the part's RobotModule and add them to the part's
      config as `grippers: {name: [joints]}`.
-   - With `autostart: true`, write `/tmp/robot_manager_<name>_interface.yaml`
+   - With `autostart: true`, write `/tmp/robot_manager_<part>_interface.yaml`
      (including the top-level `DriverPaths` as `driver_paths`)
-     and `posix_spawn` `uri interface -c <that file> -n <name>`, using the same
+     and `posix_spawn` `uri interface -c <that file> -n <part>`, using the same
      `uri` executable as the manager (`/proc/self/exe`), or `uri` on `PATH` as a
      fallback. The exact command is printed, so it can be rerun by hand with
      `autostart: false`.
@@ -212,11 +212,11 @@ runs, the last command is sent again.
    `uri` stops.
 5. **Timing checks** (above), then `initializeRobots()` and `start()` on the
    controller.
-6. **Main loop** (`mainThread`), every robot period:
+6. **Main loop** (`mainThread`), every part period:
    1. `updateSensors()` on every proxy writes its part's `State` into its
       robot; then each robot passes its merged state to the controller. Once
-      every part of a robot has sent a first `State`, the mc_rtc robot is
-      initialized at its real joint positions.
+      every part of a robot has sent a first `State`, the robot is initialized
+      in the controller at its real joint positions.
    2. If a proxy reports a lost connection, stop (see
       [Connection loss](#connection-loss)).
    3. Once every robot has been initialized, call `controller.run()` every
@@ -246,16 +246,16 @@ What each side does:
 
 | Side | Lost when | Reaction |
 |---|---|---|
-| `uri manager` | the interface's token is lost, or no new `State` for the timeout once the robot is initialized, or no first `State` within 10 s | Logs `Lost connection to robot '<name>': <reason>` and stops the controller; `uri manager` then shuts down as on `Ctrl+C` |
+| `uri manager` | the interface's token is lost, or no new `State` for the timeout once the robot is initialized, or no first `State` within 10 s | Logs `Lost connection to part '<part>' of robot '<robot>': <reason>` (`robot '<robot>'` for a robot with one part) and stops the controller; `uri manager` then shuts down as on `Ctrl+C` |
 | `uri interface` | the manager's token is lost, or no new `Command` for the timeout once commands started | Logs `lost the manager (<reason>), holding the robot` and sends a hold command: the current position in `position` mode, zeros in `velocity` mode. It resumes when commands arrive again, for example from a restarted manager. In `torque` mode, it instead logs `lost the manager (<reason>), stopping the robot`, stops the robot through its driver and exits with code 2: restart it along with the manager. |
 
 The `uri interface` row only applies to interfaces that `uri manager` did not
-spawn: robots on another PC, or local robots started manually. An interface
+spawn: parts on another PC, or local parts started manually. An interface
 started with `autostart: true` is a child of the manager and does not outlive
 it:
 
 - When `uri manager` shuts down, whether on `Ctrl+C` or after losing another
-  robot, it sends `SIGTERM` to every spawned interface. Each one ends its
+  part, it sends `SIGTERM` to every spawned interface. Each one ends its
   control loop and destroys its driver (see
   [Robot interface](docRobotInterface.html), step 6), so the robot is
   stopped by the driver, not held. For example, the RTDE driver calls
@@ -264,9 +264,9 @@ it:
   spawned interfaces keep running, lose the manager's token and react as in
   the table above.
 
-So when one robot is lost, the whole fleet goes down: the manager stops, its
-autostarted robots stop, and only the remote or hand-started interfaces hold.
-To make a local robot hold instead, set `autostart: false` and run its
+So when one part is lost, the whole fleet goes down: the manager stops, its
+autostarted interfaces stop, and only the remote or hand-started interfaces hold.
+To make a local part hold instead, set `autostart: false` and run its
 `uri interface` yourself.
 
 A custom proxy reports a lost connection by overriding
@@ -291,10 +291,37 @@ Select it with `Controller: <name>` in `mc_rtc.yaml`. See
 `robot_controller/src/mc_rtc/ControllerMcRtc.cpp` for the reference
 implementation.
 
+The backend only sees whole robots, named as under `Robots:`. Joint vectors
+follow each robot's reference joint order. The manager merges the states of
+a robot's parts before handing them over, and splits each robot's command
+between its parts afterwards (see
+[ADR 0005](https://github.com/isri-aist/unified_robot_interface/blob/main/docs/adr/0005-the-manager-maps-parts-onto-robots.md)).
+The manager relies on these methods of `Controller`:
+
+| Method | When the manager calls it |
+|---|---|
+| `jointNames(JointNamesOf::ROBOT, robot)` | At startup, once per robot: the robot's joint names in reference joint order |
+| `jointNames(JointNamesOf::MODULE, module)` | At startup, once per part: the joint names of the part's RobotModule, unprefixed, in the order its driver uses |
+| `timeStep()` | At startup, to check it against each part's control period |
+| `initializeRobots()`, `start()` | At startup, once, before the control threads start |
+| `setEncoderValues`, `setEncoderVelocities`, `setJointTorques`, `setBodySensor`, `setForceSensor` | Every tick, with the merged state of each robot, once every part of the robot has sent a state |
+| `initializeRobot(robot, q)` | Once per robot, right after its first merged state |
+| `isRunning()`, `run()` | Every tick; `run()` every `Timestep / RobotTimeStep` ticks |
+| `command(robot, mode)` | Every tick, once per part, in the part's `controller.mode`; the manager keeps that part's joints |
+| `stop()` | At shutdown |
+
+With the two `jointNames` queries the manager maps each part's joints onto
+its robot's joints, the part's joints being prefixed with its `prefix`
+(`<part>_` by default). It then checks that every joint of the robot has
+exactly one part, and stops with an error otherwise. `jointNames` throws
+`std::invalid_argument` naming the robot or module when it does not know it
+(`Unknown robot 'callm'`, `Unknown robot module 'CallM'`); the manager reports
+this as a startup error.
+
 ## Custom manager-side proxy
 
 `FMInterfaceTemplate` covers the standard case: joint state and sensors in,
-one command type out. If a robot needs different manager-side behavior, such
+one command type out. If a part needs different manager-side behavior, such
 as a different data mapping or extra logic before commands are sent,
 subclass `robot_manager::RobotInterfaceBase`:
 
@@ -322,7 +349,7 @@ public:
 ```
 
 Then register it under a new name in `RobotInterfaceFactory::makeInterface`,
-and select it with `interface: <name>` on the robot.
+and select it with `interface: <name>` on the part.
 
 ## Troubleshooting
 

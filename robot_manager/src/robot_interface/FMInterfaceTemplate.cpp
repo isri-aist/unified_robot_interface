@@ -17,7 +17,7 @@ ControlMode parseModeString(const std::string & mode)
   return POSITION;
 }
 
-// Time the robot gets to send its first state once the control loop runs
+// Time the part gets to send its first state once the control loop runs
 constexpr auto first_state_timeout = std::chrono::seconds(10);
 } // namespace
 
