@@ -15,20 +15,21 @@
 //   EXPECT_TRUE(waitFor([&] { return rig.probe(arm).received("servoJ", {1.0, 2.0, 3.0}); }));
 //
 // A robot with several parts: one in-process interface (and fake driver) per
-// part, keyed by the part's full name. The backend answers jointNames() from
-// tables set with FakeController::setJointNames():
+// part, keyed by the part's full name. The backend answers robotJointNames()
+// and moduleJointNames() from tables set with
+// FakeController::setRobotJointNames() and setModuleJointNames():
 //
 //   const auto base = rig.partName("base");
 //   const auto arm = rig.partName("arm");
-//   rig.controller().setJointNames(JointNamesOf::MODULE, "Base", {"x", "y"});
-//   rig.controller().setJointNames(JointNamesOf::MODULE, "Arm", {"a"});
+//   rig.controller().setModuleJointNames("Base", {"x", "y"});
+//   rig.controller().setModuleJointNames("Arm", {"a"});
 //   PartOptions base_options;
 //   base_options.module = "Base";
 //   base_options.prefix = "";
 //   PartOptions arm_options;
 //   arm_options.module = "Arm";
 //   const auto robot = rig.addRobotWithParts("callm", "CallM", {{"base", base_options}, {"arm", arm_options}});
-//   rig.controller().setJointNames(JointNamesOf::ROBOT, robot, {"x", "y", arm + "_a"});
+//   rig.controller().setRobotJointNames(robot, {"x", "y", arm + "_a"});
 
 #include <robot_comm/CommunicationFactory.h>
 #include <robot_controller/Controller.h>
@@ -67,7 +68,6 @@ namespace manager_test
 using namespace std::chrono_literals;
 using Joints = std::vector<double>;
 using robot_controller::ControlMode;
-using robot_controller::JointNamesOf;
 using Names = std::vector<std::string>;
 
 /// Poll `condition` until it holds or `timeout` expires.
@@ -129,24 +129,37 @@ public:
   {
     // The module of the flat robots added by ManagerRig::addRobot() by default:
     // the default FakeDriver state has three joints.
-    setJointNames(JointNamesOf::MODULE, "env/ground", {"joint_1", "joint_2", "joint_3"});
+    setModuleJointNames("env/ground", {"joint_1", "joint_2", "joint_3"});
   }
 
-  /// Answer jointNames(`of`, `name`) with `joints` from now on. Unknown names
+  /// Answer robotJointNames(`robot`) with `joints` from now on. Robots not set
   /// throw std::invalid_argument, as the real backend does.
-  void setJointNames(JointNamesOf of, const std::string & name, Names joints)
+  void setRobotJointNames(const std::string & robot, Names joints)
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    joint_names_[{of, name}] = std::move(joints);
+    robot_joint_names_[robot] = std::move(joints);
   }
 
-  /// The joint names set for (`of`, `name`), if any.
-  std::optional<Names> jointNamesTable(JointNamesOf of, const std::string & name) const
+  /// Answer moduleJointNames(`module`) with `joints` from now on. Modules not
+  /// set throw std::invalid_argument, as the real backend does.
+  void setModuleJointNames(const std::string & module, Names joints)
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    const auto it = joint_names_.find({of, name});
-    if(it == joint_names_.end()) return std::nullopt;
-    return it->second;
+    module_joint_names_[module] = std::move(joints);
+  }
+
+  /// The joint names set for the robot `robot`, if any.
+  std::optional<Names> robotJointNamesSet(const std::string & robot) const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return find(robot_joint_names_, robot);
+  }
+
+  /// The joint names set for the module `module`, if any.
+  std::optional<Names> moduleJointNamesSet(const std::string & module) const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return find(module_joint_names_, module);
   }
 
   /// Command returned for `robot` in `mode` from now on (empty by default).
@@ -291,14 +304,26 @@ public:
     return it == commands_.end() ? Joints{} : it->second;
   }
 
-  std::vector<std::string> jointNames(JointNamesOf of, const std::string & name) const override
+  std::vector<std::string> robotJointNames(const std::string & robot) const override
   {
-    if(auto joints = jointNamesTable(of, name)) return *joints;
-    throw std::invalid_argument(of == JointNamesOf::ROBOT ? "Unknown robot '" + name + "'"
-                                                          : "Unknown robot module '" + name + "'");
+    if(auto joints = robotJointNamesSet(robot)) return *joints;
+    throw std::invalid_argument("Unknown robot '" + robot + "'");
+  }
+
+  std::vector<std::string> moduleJointNames(const std::string & module) const override
+  {
+    if(auto joints = moduleJointNamesSet(module)) return *joints;
+    throw std::invalid_argument("Unknown robot module '" + module + "'");
   }
 
 private:
+  static std::optional<Names> find(const std::map<std::string, Names> & table, const std::string & name)
+  {
+    const auto it = table.find(name);
+    if(it == table.end()) return std::nullopt;
+    return it->second;
+  }
+
   void record(StateCall call)
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -311,7 +336,8 @@ private:
   std::map<std::pair<std::string, ControlMode>, Joints> commands_;
   std::vector<StateCall> state_calls_;
   mutable std::vector<std::pair<std::string, ControlMode>> command_queries_;
-  std::map<std::pair<JointNamesOf, std::string>, Names> joint_names_;
+  std::map<std::string, Names> robot_joint_names_;
+  std::map<std::string, Names> module_joint_names_;
 };
 
 // ─── Fake driver ─────────────────────────────────────────────────────────────
@@ -610,7 +636,7 @@ struct RobotOptions
 /// Settings of one part of a robot added with ManagerRig::addRobotWithParts().
 struct PartOptions
 {
-  /// The part's `module` (looked up with jointNames(MODULE, ...)).
+  /// The part's `module` (looked up with moduleJointNames()).
   std::string module;
   /// The part's `prefix`; not written when unset (default `<part>_`).
   std::optional<std::string> prefix{};
@@ -760,9 +786,9 @@ public:
     robot_interface.add("port", 0);
     robot.add("network_interface", network());
     // A flat robot is its module: same joints, same order.
-    if(auto joints = controller_ptr_->jointNamesTable(JointNamesOf::MODULE, options.module))
+    if(auto joints = controller_ptr_->moduleJointNamesSet(options.module))
     {
-      controller_ptr_->setJointNames(JointNamesOf::ROBOT, name, *joints);
+      controller_ptr_->setRobotJointNames(name, *joints);
     }
     if(options.start_interface) startInterface(name, options.state, options.driver_fails);
     return name;

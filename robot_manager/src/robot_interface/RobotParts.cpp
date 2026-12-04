@@ -160,7 +160,7 @@ RobotParts::RobotParts(const RobotConfig & config, const robot_controller::Contr
   std::vector<std::string> robot_joints;
   try
   {
-    robot_joints = controller.jointNames(robot_controller::JointNamesOf::ROBOT, config.name);
+    robot_joints = controller.robotJointNames(config.name);
   }
   catch(const std::exception & e)
   {
@@ -178,7 +178,7 @@ RobotParts::RobotParts(const RobotConfig & config, const robot_controller::Contr
     std::vector<std::string> module_joints;
     try
     {
-      module_joints = controller.jointNames(robot_controller::JointNamesOf::MODULE, part_config.module());
+      module_joints = controller.moduleJointNames(part_config.module());
     }
     catch(const std::exception & e)
     {

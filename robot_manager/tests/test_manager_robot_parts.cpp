@@ -75,10 +75,10 @@ TwoPartRobot addTwoPartRobot(ManagerRig & rig)
   arm.driver = "ArmDriver";
 
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x", "base_y"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow", "shoulder"});
+  backend.setModuleJointNames("Base", {"base_x", "base_y"});
+  backend.setModuleJointNames("Arm", {"elbow", "shoulder"});
   r.robot = rig.addRobotWithParts("callm", "CallM", {{"base", base}, {"arm", arm}});
-  backend.setJointNames(JointNamesOf::ROBOT, r.robot, {"base_x", r.arm + "_shoulder", "base_y", r.arm + "_elbow"});
+  backend.setRobotJointNames(r.robot, {"base_x", r.arm + "_shoulder", "base_y", r.arm + "_elbow"});
   return r;
 }
 
@@ -163,14 +163,14 @@ TEST(ManagerRobotParts, DefaultExplicitAndEmptyPrefixesMapEachPart)
   const auto tool = rig.partName("tool");
   auto & backend = rig.controller();
   // Arm and tool modules share joint names: only their prefixes tell them apart.
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"x", "y"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"j1", "j2"});
-  backend.setJointNames(JointNamesOf::MODULE, "Tool", {"j1"});
+  backend.setModuleJointNames("Base", {"x", "y"});
+  backend.setModuleJointNames("Arm", {"j1", "j2"});
+  backend.setModuleJointNames("Tool", {"j1"});
   const auto robot = rig.addRobotWithParts("robot", "Robot",
                                            {{"base", partOf("Base", std::string{}, {1.0, 2.0})},
                                             {"arm", partOf("Arm", std::nullopt, {10.0, 20.0})},
                                             {"tool", partOf("Tool", std::string{"gripper_"}, {100.0})}});
-  backend.setJointNames(JointNamesOf::ROBOT, robot, {"gripper_j1", arm + "_j2", "x", arm + "_j1", "y"});
+  backend.setRobotJointNames(robot, {"gripper_j1", arm + "_j2", "x", arm + "_j1", "y"});
   backend.setCommand(robot, ControlMode::POSITION, {-1.0, -2.0, -3.0, -4.0, -5.0});
 
   rig.startManager();
@@ -211,10 +211,10 @@ TEST(ManagerRobotParts, EachPartGetsOnlyItsOwnSettings)
   arm.start_interface = false;
 
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow"});
+  backend.setModuleJointNames("Base", {"base_x"});
+  backend.setModuleJointNames("Arm", {"elbow"});
   const auto robot = rig.addRobotWithParts("callm", "CallM", {{"base", base}, {"arm", arm}});
-  backend.setJointNames(JointNamesOf::ROBOT, robot, {"base_x", arm_name + "_elbow"});
+  backend.setRobotJointNames(robot, {"base_x", arm_name + "_elbow"});
   rig.startInitSpy(base_name);
   rig.startInitSpy(arm_name);
 

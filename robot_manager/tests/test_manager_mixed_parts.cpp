@@ -53,10 +53,10 @@ MixedRobot addMixedRobot(ManagerRig & rig,
   arm.state = arm_state;
 
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x", "base_y"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow", "shoulder"});
+  backend.setModuleJointNames("Base", {"base_x", "base_y"});
+  backend.setModuleJointNames("Arm", {"elbow", "shoulder"});
   r.robot = rig.addRobotWithParts("callm", "CallM", {{"base", base}, {"arm", arm}});
-  backend.setJointNames(JointNamesOf::ROBOT, r.robot, {"base_x", r.arm + "_shoulder", "base_y", r.arm + "_elbow"});
+  backend.setRobotJointNames(r.robot, {"base_x", r.arm + "_shoulder", "base_y", r.arm + "_elbow"});
   return r;
 }
 

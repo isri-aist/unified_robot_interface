@@ -135,8 +135,9 @@ private:
   // Robots and their parts, read from `Robots:` by processConfig().
   std::vector<RobotConfig> robot_configs_{};
   // Robot name -> its parts' mapping and merged state, built in init() from
-  // robot_configs_ and the backend's jointNames(). Declared before
-  // interfaces_, whose robot() points into it, so that it outlives them.
+  // robot_configs_ and the backend's robotJointNames() and
+  // moduleJointNames(). Declared before interfaces_, whose robot() points
+  // into it, so that it outlives them.
   std::unordered_map<std::string, std::unique_ptr<RobotParts>> robots_{};
   // Part name -> manager-side proxy of that part.
   std::unordered_map<std::string, std::unique_ptr<RobotInterfaceBase>> interfaces_{};

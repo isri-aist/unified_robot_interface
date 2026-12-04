@@ -90,11 +90,11 @@ TEST(ManagerStartupChecks, RobotJointOwnedByNoPartIsRefused)
   ManagerRig rig;
   const auto arm = rig.partName("arm");
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow"});
+  backend.setModuleJointNames("Base", {"base_x"});
+  backend.setModuleJointNames("Arm", {"elbow"});
   const auto robot = rig.addRobotWithParts("callm", "CallM",
                                            {{"base", partOf("Base", std::string{}, 1)}, {"arm", partOf("Arm", {}, 1)}});
-  backend.setJointNames(JointNamesOf::ROBOT, robot, {"base_x", "orphan_joint", arm + "_elbow"});
+  backend.setRobotJointNames(robot, {"base_x", "orphan_joint", arm + "_elbow"});
 
   expectManagerRefuses(rig, {robot, "orphan_joint"});
 }
@@ -105,11 +105,11 @@ TEST(ManagerStartupChecks, JointOwnedByTwoPartsIsRefused)
   const auto base = rig.partName("base");
   const auto tower = rig.partName("tower");
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x", "shared_joint"});
-  backend.setJointNames(JointNamesOf::MODULE, "Tower", {"shared_joint", "lift"});
+  backend.setModuleJointNames("Base", {"base_x", "shared_joint"});
+  backend.setModuleJointNames("Tower", {"shared_joint", "lift"});
   const auto robot = rig.addRobotWithParts(
       "callm", "CallM", {{"base", partOf("Base", std::string{}, 2)}, {"tower", partOf("Tower", std::string{}, 2)}});
-  backend.setJointNames(JointNamesOf::ROBOT, robot, {"base_x", "shared_joint", "lift"});
+  backend.setRobotJointNames(robot, {"base_x", "shared_joint", "lift"});
 
   expectManagerRefuses(rig, {robot, base, tower, "shared_joint"});
 }
@@ -119,11 +119,11 @@ TEST(ManagerStartupChecks, PartModuleJointMissingFromRobotIsRefused)
   ManagerRig rig;
   const auto arm = rig.partName("arm");
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow", "missing_wrist"});
+  backend.setModuleJointNames("Base", {"base_x"});
+  backend.setModuleJointNames("Arm", {"elbow", "missing_wrist"});
   const auto robot = rig.addRobotWithParts("callm", "CallM",
                                            {{"base", partOf("Base", std::string{}, 1)}, {"arm", partOf("Arm", {}, 2)}});
-  backend.setJointNames(JointNamesOf::ROBOT, robot, {"base_x", arm + "_elbow"});
+  backend.setRobotJointNames(robot, {"base_x", arm + "_elbow"});
 
   expectManagerRefuses(rig, {robot, arm, "missing_wrist"});
 }
@@ -132,8 +132,8 @@ TEST(ManagerStartupChecks, RobotTheControllerDoesNotHaveIsRefused)
 {
   ManagerRig rig;
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow"});
+  backend.setModuleJointNames("Base", {"base_x"});
+  backend.setModuleJointNames("Arm", {"elbow"});
   // No robot joint names: the controller has no robot of that name.
   const auto robot = rig.addRobotWithParts("callm", "CallM",
                                            {{"base", partOf("Base", std::string{}, 1)}, {"arm", partOf("Arm", {}, 1)}});

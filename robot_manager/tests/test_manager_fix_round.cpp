@@ -60,10 +60,10 @@ TwoPartRobot addTwoPartRobot(ManagerRig & rig, PartOptions base = {}, PartOption
   arm.state = stateOf({10.0});
 
   auto & backend = rig.controller();
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x", "base_y"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow"});
+  backend.setModuleJointNames("Base", {"base_x", "base_y"});
+  backend.setModuleJointNames("Arm", {"elbow"});
   r.robot = rig.addRobotWithParts("callm", "CallM", {{"base", base}, {"arm", arm}});
-  backend.setJointNames(JointNamesOf::ROBOT, r.robot, {"base_x", r.arm + "_elbow", "base_y"});
+  backend.setRobotJointNames(r.robot, {"base_x", r.arm + "_elbow", "base_y"});
   backend.setCommand(r.robot, ControlMode::POSITION, r.command);
   return r;
 }
@@ -252,9 +252,9 @@ robot_comm::State partState(Joints q, Joints qd)
 TEST(RobotPartsVelocities, VelocitiesReachTheBackendOnlyInCyclesWhereEveryPartReportsThem)
 {
   FakeController backend;
-  backend.setJointNames(JointNamesOf::MODULE, "Base", {"base_x", "base_y"});
-  backend.setJointNames(JointNamesOf::MODULE, "Arm", {"elbow"});
-  backend.setJointNames(JointNamesOf::ROBOT, "callm", {"base_x", "arm_elbow", "base_y"});
+  backend.setModuleJointNames("Base", {"base_x", "base_y"});
+  backend.setModuleJointNames("Arm", {"elbow"});
+  backend.setRobotJointNames("callm", {"base_x", "arm_elbow", "base_y"});
 
   const auto config = mc_rtc::Configuration::fromYAMLData(R"(
 callm:

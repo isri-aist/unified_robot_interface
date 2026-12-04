@@ -300,8 +300,8 @@ The manager relies on these methods of `Controller`:
 
 | Method | When the manager calls it |
 |---|---|
-| `jointNames(JointNamesOf::ROBOT, robot)` | At startup, once per robot: the robot's joint names in reference joint order |
-| `jointNames(JointNamesOf::MODULE, module)` | At startup, once per part: the joint names of the part's RobotModule, unprefixed, in the order its driver uses |
+| `robotJointNames(robot)` | At startup, once per robot: the robot's joint names in reference joint order |
+| `moduleJointNames(module)` | At startup, once per part: the joint names of the part's RobotModule, unprefixed, in the order its driver uses |
 | `timeStep()` | At startup, to check it against each part's control period |
 | `initializeRobots()`, `start()` | At startup, once, before the control threads start |
 | `setEncoderValues`, `setEncoderVelocities`, `setJointTorques`, `setBodySensor`, `setForceSensor` | Every tick, with the merged state of each robot, once every part of the robot has sent a state |
@@ -310,11 +310,11 @@ The manager relies on these methods of `Controller`:
 | `command(robot, mode)` | Every tick, once per part, in the part's `controller.mode`; the manager keeps that part's joints |
 | `stop()` | At shutdown |
 
-With the two `jointNames` queries the manager maps each part's joints onto
+With `robotJointNames` and `moduleJointNames` the manager maps each part's joints onto
 its robot's joints, the part's joints being prefixed with its `prefix`
 (`<part>_` by default). It then checks that every joint of the robot has
-exactly one part, and stops with an error otherwise. `jointNames` throws
-`std::invalid_argument` naming the robot or module when it does not know it
+exactly one part, and stops with an error otherwise. Both throw
+`std::invalid_argument` naming the robot or module when they do not know it
 (`Unknown robot 'callm'`, `Unknown robot module 'CallM'`); the manager reports
 this as a startup error.
 

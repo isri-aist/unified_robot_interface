@@ -101,9 +101,9 @@ public:
   /// Map each part's joints onto the robot.
   ///
   /// Asks `controller` for the robot's joint order
-  /// (`jointNames(JointNamesOf::ROBOT, config.name)`) and for each part's
-  /// module joint order (`jointNames(JointNamesOf::MODULE, part.module)`); the
-  /// joint `j` of a part's module is the robot's joint `part.prefix + j`.
+  /// (`robotJointNames(config.name)`) and for each part's module joint order
+  /// (`moduleJointNames(part.module)`); the joint `j` of a part's module is
+  /// the robot's joint `part.prefix + j`.
   ///
   /// Throws std::runtime_error, naming the robot and, where it applies, the
   /// part and the joint, when: the controller has no such robot; a joint of
