@@ -3,7 +3,10 @@
 // In-process rig for testing the whole manager: a fake controller backend
 // (scripted commands, recorded states), and one in-process RobotInterface per
 // robot running a fake driver that records what it is commanded. Everything
-// talks over Zenoh, with topic names unique to the running test.
+// talks over Zenoh, with topic names unique to the running test, through a
+// Zenoh router of the rig's own on a Unix socket unique to the process and the
+// rig: no multicast scouting and no shared memory, so tests running at the
+// same time in other processes neither meet nor share anything.
 //
 //   ManagerRig rig;
 //   const auto arm = rig.addRobot("arm", {.mode = "position"});
@@ -36,6 +39,8 @@
 #include <mc_rtc/Configuration.h>
 
 #include <gtest/gtest.h>
+#include <unistd.h>
+#include <zenoh.hxx>
 
 #include <algorithm>
 #include <array>
@@ -75,6 +80,20 @@ inline bool waitFor(const std::function<bool()> & condition, std::chrono::millis
     std::this_thread::sleep_for(5ms);
   }
   return condition();
+}
+
+/// `n` written with the letters a-p (base 16), for file names that must not
+/// contain digits: the configuration delivered to a part carries the path of
+/// its session's Zenoh configuration, and tests search it for numbers.
+inline std::string lettersOf(unsigned long n)
+{
+  std::string letters;
+  do
+  {
+    letters.insert(letters.begin(), static_cast<char>('a' + n % 16));
+    n /= 16;
+  } while(n != 0);
+  return letters;
 }
 
 /// Name of the running test, usable in topic names.
@@ -638,14 +657,51 @@ public:
     controller_(std::make_unique<FakeController>(time_step)), controller_ptr_(controller_.get())
   {
     config_.add("Timestep", time_step);
-    // A router of our own on a free port: the installed one listens on a fixed port.
-    router_config_path_ = std::filesystem::temp_directory_path() / (prefix_ + "zenoh_router.json5");
-    std::ofstream(router_config_path_) << R"({
-  "mode": "router",
-  "listen": { "endpoints": ["tcp/127.0.0.1:0"] },
+
+    // Files of this process and this rig only: another process may run the
+    // same test at the same time. Short and without digits (see lettersOf()).
+    static std::atomic<unsigned long> rigs{0};
+    const auto base = std::filesystem::temp_directory_path()
+                      / ("uri_mgr_" + lettersOf(static_cast<unsigned long>(::getpid())) + "_" + lettersOf(rigs++));
+    const auto write = [](const std::filesystem::path & path, const std::string & content)
+    {
+      std::ofstream(path) << content;
+      return path;
+    };
+    // Every node: no multicast scouting (only what the configuration names) and
+    // no shared memory.
+    const std::string isolated = R"(
   "scouting": { "multicast": { "enabled": false }, "gossip": { "enabled": false } },
+  "transport": { "shared_memory": { "enabled": false } })";
+
+    // The rig's router, which every session of the test connects to. It runs
+    // for the whole rig, before the interfaces and the manager start and after
+    // they stop.
+    hub_socket_path_ = base.string() + ".sock";
+    std::error_code ec;
+    std::filesystem::remove(hub_socket_path_, ec);
+    const auto hub_endpoint = "unixsock-stream/" + hub_socket_path_.string();
+    hub_config_path_ = write(base.string() + "_hub.json5", R"({
+  "mode": "router",
+  "listen": { "endpoints": [")" + hub_endpoint + R"("] },)" + isolated
+                                                               + R"(,
   "plugins": {}
-})";
+})");
+    hub_ = std::make_unique<zenoh::Session>(zenoh::Session::open(zenoh::Config::from_file(hub_config_path_.string())));
+
+    // Sessions of the interfaces and the manager (network_interface.configuration).
+    session_config_path_ = write(base.string() + "_session.json5", R"({
+  "mode": "client",
+  "connect": { "endpoints": [")" + hub_endpoint + R"("] },)" + isolated + R"(
+})");
+
+    // The router the manager launches, on a free port: the installed one listens
+    // on a fixed port. Nothing connects to it.
+    router_config_path_ = write(base.string() + "_router.json5", R"({
+  "mode": "router",
+  "listen": { "endpoints": ["tcp/127.0.0.1:0"] },)" + isolated + R"(,
+  "plugins": {}
+})");
     config_.add("ZenohRouter").add("configuration", router_config_path_.string());
     config_.add("Robots");
   }
@@ -657,8 +713,12 @@ public:
     controller_ptr_ = nullptr;
     interfaces_.clear();
     spies_.clear();
+    hub_.reset();
     std::error_code ec;
     std::filesystem::remove(router_config_path_, ec);
+    std::filesystem::remove(session_config_path_, ec);
+    std::filesystem::remove(hub_config_path_, ec);
+    std::filesystem::remove(hub_socket_path_, ec);
   }
 
   ManagerRig(const ManagerRig &) = delete;
@@ -670,11 +730,16 @@ public:
     return prefix_ + suffix;
   }
 
-  /// Network settings shared by the manager side and the interface side.
-  static mc_rtc::Configuration network()
+  /// Network settings shared by the manager side and the interface side:
+  /// Zenoh sessions connected to the rig's router only, without shared memory.
+  /// (Through `protocol` alone, URI can only turn shared memory on, with
+  /// `zenoh/shm`; plain `zenoh` keeps Zenoh's default, on. Hence a whole
+  /// Zenoh configuration file.)
+  mc_rtc::Configuration network() const
   {
     mc_rtc::Configuration network;
     network.add("protocol", std::string{"zenoh"});
+    network.add("configuration", session_config_path_.string());
     network.add("connection_timeout_ms", 500);
     return network;
   }
@@ -813,6 +878,11 @@ private:
   double time_step_;
   mc_rtc::Configuration config_;
   std::filesystem::path router_config_path_;
+  std::filesystem::path hub_config_path_;
+  std::filesystem::path hub_socket_path_;
+  std::filesystem::path session_config_path_;
+  /// The rig's router; see network().
+  std::unique_ptr<zenoh::Session> hub_;
   std::atomic<bool> interrupt_{false};
   std::map<std::string, std::unique_ptr<InProcessInterface>> interfaces_;
   std::map<std::string, std::unique_ptr<InitSpy>> spies_;
