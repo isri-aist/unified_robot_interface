@@ -15,9 +15,13 @@
 #include <filesystem>
 #include <spawn.h>
 #include <stdexcept>
+#include <string>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 extern char ** environ;
 
@@ -326,6 +330,23 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     launchZenohRouter();
   }
 
+  // "robot 'r'" for a flat robot (one part, named after it), "part 'p' of robot 'r'" otherwise.
+  std::unordered_map<std::string, std::string> robot_of_part;
+  const auto describePart = [&](const std::string & part) -> std::string
+  {
+    const auto robot = robot_of_part.find(part);
+    if(robot == robot_of_part.end() || robot->second == part)
+    {
+      return fmt::format("robot '{}'", part);
+    }
+    return fmt::format("part '{}' of robot '{}'", part, robot->second);
+  };
+
+  // Parts that failed, while building their interface or at their init query.
+  std::vector<std::string> failed_parts;
+  // Robots with a failed part: their other parts are not init-queried.
+  std::unordered_set<std::string> failed_robots;
+
   /* Map each robot's parts onto it, then set up one interface per part */
   for(const auto & robot_config : robot_configs_)
   {
@@ -335,6 +356,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
 
     for(const auto & part : robot_config.parts)
     {
+      robot_of_part.emplace(part.name, robot_config.name);
       if(interfaces_.count(part.name) != 0)
       {
         fmt::print("[RobotManger][error] Skip already exists robot interface {}\n", part.name);
@@ -369,6 +391,12 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
       std::unique_ptr<RobotInterfaceBase> interface = RobotInterfaceFactory::makeInterface(part.name, part_config);
       if(!interface)
       {
+        fmt::print("[RobotManager][error] Could not create the interface of {} (interface type '{}') — skipping "
+                   "robot '{}'.\n",
+                   describePart(part.name), part_config("interface", std::string{"interface_template"}),
+                   robot_config.name);
+        failed_parts.push_back(part.name);
+        failed_robots.insert(robot_config.name);
         continue;
       }
       interface->setRobot(robot);
@@ -380,9 +408,12 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
   /* Send init query to each robot_interface process (query/reply: waits for driver load confirmation). */
   // TODO: adding wait time like this might be a bad fix. Need a better robot-is-ready detection
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  std::vector<std::string> failed_parts;
   for(auto & [robot_name, interface] : interfaces_)
   {
+    if(failed_robots.count(robot_of_part.at(robot_name)) != 0)
+    {
+      continue; // Its robot is dropped anyway.
+    }
     // Driver constructors may block for a while.
     constexpr auto init_query_timeout = std::chrono::seconds(60);
     const std::string init_topic = robot_name + "/init";
@@ -471,16 +502,16 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     auto controller_ns = static_cast<size_t>(controller_s * 1e9);
     if(controller_ns < cycle_ns)
     {
-      throw std::runtime_error(fmt::format("[RobotManager][error] mc_rtc cannot run faster than the robot's control "
-                                           "frequency (RobotTimeStep= {}s, Timestep={}s)\n",
-                                           cycle_s, controller_s));
+      throw std::runtime_error(fmt::format("[RobotManager][error] mc_rtc cannot run faster than the control "
+                                           "frequency of {} (RobotTimeStep= {}s, Timestep={}s)\n",
+                                           describePart(robot_name), cycle_s, controller_s));
     }
 
     if(controller_ns % cycle_ns != 0)
     {
-      throw std::runtime_error(fmt::format("[RobotManager][error] mc_rtc timestep must be a multiple of the robot's "
-                                           "control loop frequency (RobotTimeStep= {}s, Timestep={}s)\n",
-                                           cycle_s, controller_s));
+      throw std::runtime_error(fmt::format("[RobotManager][error] mc_rtc timestep must be a multiple of the control "
+                                           "loop frequency of {} (RobotTimeStep= {}s, Timestep={}s)\n",
+                                           describePart(robot_name), cycle_s, controller_s));
     }
 
     size_t step_size = controller_ns / cycle_ns;

@@ -163,7 +163,7 @@ too: their only part must cover the robot's joints exactly.
 ### Timing rules
 
 For every part, `uri` checks the timing at startup and refuses to start if a
-rule is broken:
+rule is broken, with an error naming the part and its robot:
 
 - `Timestep` ≥ `controller.time_step`: mc_rtc cannot run faster than the
   robot.
@@ -200,11 +200,16 @@ runs, the last command is sent again.
      `uri` executable as the manager (`/proc/self/exe`), or `uri` on `PATH` as a
      fallback. The exact command is printed, so it can be rerun by hand with
      `autostart: false`.
-   - Create the proxy (`FMInterfaceTemplate`) with a `robot_comm` server.
+   - Create the proxy (`FMInterfaceTemplate`) with a `robot_comm` server. A
+     part whose `interface:` type `RobotInterfaceFactory` does not know is a
+     failed part, like one failing its init handshake.
 4. **Init handshake**: for each part, send the part's settings on
    `{name}/init` and wait up to 60 s per attempt, retrying up to 5 times.
-   Robots that time out or reply `ERROR: ...` are **dropped** with an error
-   message, and the others continue. If no robot answers, `uri` stops.
+   A part that times out or replies `ERROR: ...` fails. A failed part fails
+   its whole robot: the robot is **dropped** with all its parts, with an error
+   message, the interfaces `uri manager` spawned for them are stopped, and the
+   other robots continue. Half a robot is never run. If no robot is left,
+   `uri` stops.
 5. **Timing checks** (above), then `initializeRobots()` and `start()` on the
    controller.
 6. **Main loop** (`mainThread`), every robot period:
