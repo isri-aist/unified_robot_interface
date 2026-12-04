@@ -112,3 +112,18 @@ gtest_discover_tests(
   PROPERTIES
   TIMEOUT 60
 )
+
+# Startup fixes: a part without an interface fails its robot, time-step errors
+# name the part, velocities only when every part reports them.
+add_executable(test_manager_fix_round test_manager_fix_round.cpp)
+target_link_libraries(
+  test_manager_fix_round
+  PRIVATE GTest::gtest_main robot_manager robot_interface robot_interface_lib
+          mc_rtc::mc_rtc_loader
+)
+target_link_options(test_manager_fix_round PRIVATE -Wl,--disable-new-dtags)
+gtest_discover_tests(
+  test_manager_fix_round
+  PROPERTIES
+  TIMEOUT 60
+)
