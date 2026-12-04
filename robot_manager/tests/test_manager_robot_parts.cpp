@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -331,11 +332,11 @@ TEST(ManagerEtcConfigurations, EveryConfigurationIsReadAsFlatOrCallMRobots)
       EXPECT_EQ(robot.module, "CallM");
       ASSERT_EQ(robot.parts.size(), 2u);
       EXPECT_EQ(robot.parts[0].name, "triorb");
-      EXPECT_EQ(robot.parts[0].module, "TriOrb");
-      EXPECT_EQ(robot.parts[0].prefix, "");
+      EXPECT_EQ(robot.parts[0].module(), "TriOrb");
+      EXPECT_EQ(robot.parts[0].prefix(), "");
       EXPECT_EQ(robot.parts[1].name, "ur5e");
-      EXPECT_EQ(robot.parts[1].module, "UR5e");
-      EXPECT_EQ(robot.parts[1].prefix, "ur5e_");
+      EXPECT_EQ(robot.parts[1].module(), "UR5e");
+      EXPECT_EQ(robot.parts[1].prefix(), "ur5e_");
       for(const auto & part : robot.parts)
       {
         SCOPED_TRACE(part.name);
@@ -354,12 +355,175 @@ TEST(ManagerEtcConfigurations, EveryConfigurationIsReadAsFlatOrCallMRobots)
       ASSERT_EQ(robot.parts.size(), 1u);
       const auto & part = robot.parts.front();
       EXPECT_EQ(part.name, robot.name);
-      EXPECT_EQ(part.module, robot.module);
-      EXPECT_EQ(part.prefix, "");
+      EXPECT_EQ(part.module(), robot.module);
+      EXPECT_EQ(part.prefix(), "");
       EXPECT_EQ(static_cast<std::string>(part.config("robot_interface")("driver")),
                 static_cast<std::string>(entries(robot.name)("robot_interface")("driver")));
     }
   }
   EXPECT_GE(flatFiles, 7u) << "The flat configurations in " << URI_MANAGER_ETC_DIR;
   EXPECT_GE(callmFiles, 3u) << "The CallM configurations in " << URI_MANAGER_ETC_DIR;
+}
+
+// ─── PartConfig: module and prefix live in `config` ─────────────────────────
+
+namespace
+{
+
+/// A part's or flat entry's required settings, as YAML flow mapping content.
+const std::string requiredSettings = "robot_interface: { driver: FakeDriver, ip: 127.0.0.1, port: 0 }";
+
+/// readRobots() on `yaml`'s `Robots:`.
+std::vector<robot_manager::RobotConfig> readRobotsOf(const std::string & yaml)
+{
+  const auto config = mc_rtc::Configuration::fromYAMLData(yaml);
+  return robot_manager::readRobots(config("Robots"), 0.005);
+}
+
+/// The part `name` of `robot`; fails the test when there is none.
+const robot_manager::PartConfig & partNamed(const robot_manager::RobotConfig & robot, const std::string & name)
+{
+  const auto it =
+      std::find_if(robot.parts.begin(), robot.parts.end(), [&](const auto & part) { return part.name == name; });
+  EXPECT_NE(it, robot.parts.end()) << robot.name << " has no part " << name;
+  if(it == robot.parts.end()) throw std::runtime_error("no part " + name);
+  return *it;
+}
+
+} // namespace
+
+TEST(ReadRobots, PartsGetTheirPrefixWrittenIntoTheirConfig)
+{
+  std::vector<robot_manager::RobotConfig> robots;
+  ASSERT_NO_THROW(robots = readRobotsOf(R"(
+Robots:
+  callm:
+    module: CallM
+    parts:
+      base: { module: Base, prefix: "", )"
+                                        + requiredSettings + R"( }
+      arm: { module: Arm, )" + requiredSettings
+                                        + R"( }
+      tool: { module: Tool, prefix: gripper_, )"
+                                        + requiredSettings + R"( }
+)"));
+  ASSERT_EQ(robots.size(), 1u);
+  const auto & robot = robots.front();
+
+  struct Expected
+  {
+    std::string part;
+    std::string module;
+    std::string prefix;
+  };
+  for(const auto & want :
+      {Expected{"base", "Base", ""}, Expected{"arm", "Arm", "arm_"}, Expected{"tool", "Tool", "gripper_"}})
+  {
+    SCOPED_TRACE(want.part);
+    const auto & part = partNamed(robot, want.part);
+    SCOPED_TRACE(part.config.dump(true));
+    ASSERT_TRUE(part.config.has("prefix")) << "readRobots did not write prefix into the part's config";
+    EXPECT_EQ(static_cast<std::string>(part.config("prefix")), want.prefix);
+    EXPECT_EQ(part.prefix(), want.prefix);
+    ASSERT_TRUE(part.config.has("module"));
+    EXPECT_EQ(static_cast<std::string>(part.config("module")), want.module);
+    EXPECT_EQ(part.module(), want.module);
+  }
+}
+
+TEST(ReadRobots, FlatEntryGetsAnEmptyPrefixInItsConfig)
+{
+  std::vector<robot_manager::RobotConfig> robots;
+  ASSERT_NO_THROW(robots = readRobotsOf(R"(
+Robots:
+  ur5e:
+    module: UR5e
+    )" + requiredSettings + R"(
+)"));
+  ASSERT_EQ(robots.size(), 1u);
+  ASSERT_EQ(robots.front().parts.size(), 1u);
+  const auto & part = robots.front().parts.front();
+  SCOPED_TRACE(part.config.dump(true));
+  ASSERT_TRUE(part.config.has("prefix")) << "readRobots did not write prefix into the flat entry's config";
+  EXPECT_EQ(static_cast<std::string>(part.config("prefix")), "");
+  EXPECT_EQ(part.prefix(), "");
+  EXPECT_EQ(static_cast<std::string>(part.config("module")), "UR5e");
+  EXPECT_EQ(part.module(), "UR5e");
+}
+
+TEST(ReadRobots, PrefixGivenInAFlatEntryIsOverwrittenWithEmpty)
+{
+  std::vector<robot_manager::RobotConfig> robots;
+  ASSERT_NO_THROW(robots = readRobotsOf(R"(
+Robots:
+  ur5e:
+    module: UR5e
+    prefix: left_
+    )" + requiredSettings + R"(
+)"));
+  ASSERT_EQ(robots.size(), 1u);
+  ASSERT_EQ(robots.front().parts.size(), 1u);
+  const auto & part = robots.front().parts.front();
+  SCOPED_TRACE(part.config.dump(true));
+  ASSERT_TRUE(part.config.has("prefix"));
+  EXPECT_EQ(static_cast<std::string>(part.config("prefix")), "");
+  EXPECT_EQ(part.prefix(), "");
+}
+
+TEST(ReadRobots, FlatEntryWithBaseGetsAnEmptyPrefixInItsConfig)
+{
+  std::vector<robot_manager::RobotConfig> robots;
+  ASSERT_NO_THROW(robots = readRobotsOf(R"(
+Robots:
+  ur5e_left:
+    module: UR5e
+    prefix: left_
+    )" + requiredSettings + R"(
+  ur5e_right:
+    base: ur5e_left
+    robot_interface: { driver: FakeDriver, ip: 127.0.0.2, port: 0 }
+)"));
+  ASSERT_EQ(robots.size(), 2u);
+  for(const auto & robot : robots)
+  {
+    SCOPED_TRACE(robot.name);
+    ASSERT_EQ(robot.parts.size(), 1u);
+    const auto & part = robot.parts.front();
+    SCOPED_TRACE(part.config.dump(true));
+    EXPECT_EQ(part.module(), "UR5e");
+    EXPECT_EQ(static_cast<std::string>(part.config("module")), "UR5e");
+    ASSERT_TRUE(part.config.has("prefix"));
+    EXPECT_EQ(part.prefix(), "") << "A prefix inherited through base: was not overwritten";
+  }
+}
+
+TEST(PartConfig, AccessorsReadConfig)
+{
+  robot_manager::PartConfig part;
+  part.name = "arm";
+  part.config.add("module", "Arm");
+  part.config.add("prefix", "left_");
+  EXPECT_EQ(part.module(), "Arm");
+  EXPECT_EQ(part.prefix(), "left_");
+
+  part.config.add("prefix", "");
+  EXPECT_EQ(part.prefix(), "");
+}
+
+TEST(PartConfig, AccessorsThrowWhenTheKeyIsMissing)
+{
+  robot_manager::PartConfig part;
+  part.name = "arm";
+  EXPECT_THROW(static_cast<void>(part.module()), mc_rtc::Configuration::Exception);
+  EXPECT_THROW(static_cast<void>(part.prefix()), mc_rtc::Configuration::Exception);
+
+  part.config.add("module", "Arm");
+  EXPECT_EQ(part.module(), "Arm");
+  EXPECT_THROW(static_cast<void>(part.prefix()), mc_rtc::Configuration::Exception) << "module present, prefix missing";
+
+  robot_manager::PartConfig only_prefix;
+  only_prefix.config.add("prefix", "");
+  EXPECT_EQ(only_prefix.prefix(), "");
+  EXPECT_THROW(static_cast<void>(only_prefix.module()), mc_rtc::Configuration::Exception)
+      << "prefix present, module missing";
 }

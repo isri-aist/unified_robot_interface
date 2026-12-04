@@ -345,7 +345,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
       mc_rtc::Configuration part_config = part.config;
       try
       {
-        auto rm = mc_rbdyn::RobotLoader::get_robot_module(part.module);
+        auto rm = mc_rbdyn::RobotLoader::get_robot_module(part.module());
         if(!rm->grippers().empty())
         {
           mc_rtc::Configuration grippers_config = part_config.add("grippers");
@@ -358,7 +358,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
       catch(const std::exception & e)
       {
         fmt::print("[RobotManager][warning] Could not load module '{}' for part '{}' to check for grippers: {}\n",
-                   part.module, part.name, e.what());
+                   part.module(), part.name, e.what());
       }
 
       if(autostartEnabled(part_config))

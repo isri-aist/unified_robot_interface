@@ -262,8 +262,8 @@ Robots:
   ASSERT_EQ(right->parts.size(), 1u);
   const auto & part = right->parts.front();
   EXPECT_EQ(part.name, "ur5e_right");
-  EXPECT_EQ(part.module, "UR5e");
-  EXPECT_EQ(part.prefix, "");
+  EXPECT_EQ(part.module(), "UR5e");
+  EXPECT_EQ(part.prefix(), "");
   EXPECT_EQ(static_cast<std::string>(part.config("controller")("mode")), "velocity")
       << "ur5e_right did not inherit its control mode from its base";
   EXPECT_EQ(static_cast<std::string>(part.config("robot_interface")("ip")), "192.168.1.3")

@@ -21,22 +21,30 @@ struct PartConfig
   /// `uri interface`. Unique across the fleet. A flat entry's only part is
   /// named after its robot.
   std::string name;
-  /// The part's own RobotModule (`module`), in which its driver's joint
-  /// vectors are ordered.
-  std::string module;
-  /// Prepended to every name from `module` to get its name in the robot
-  /// (ADR 0006): the part's `prefix`, `<name>_` when not given, and `""` for
-  /// the part of a flat entry.
-  std::string prefix;
   /// The part's settings, with the shape and the filled defaults of a flat
-  /// `Robots:` entry today: `module`, `controller` (`mode`, `time_step`),
-  /// `robot_interface` (`driver`, `ip`, `port`, ...), `network_interface`
-  /// (`protocol`, ...), and `grippers`, `interface`, `prefix` when given.
+  /// `Robots:` entry today: `module`, `prefix`, `controller` (`mode`,
+  /// `time_step`), `robot_interface` (`driver`, `ip`, `port`, ...),
+  /// `network_interface` (`protocol`, ...), and `grippers`, `interface` when
+  /// given. readRobots always sets `module` and `prefix`.
   /// This is what the part's manager-side interface is built from, what an
   /// autostarted interface is configured with, and what the init query
   /// delivers to the part's interface; it holds nothing of the robot's other
-  /// parts.
+  /// parts. It is the only place the part's module and prefix are stored.
   mc_rtc::Configuration config;
+
+  /// The part's own RobotModule, in which its driver's joint vectors are
+  /// ordered: `config("module")`.
+  ///
+  /// Throws mc_rtc::Configuration::Exception when `config` has no `module`.
+  std::string module() const;
+
+  /// Prepended to every name from module() to get its name in the robot
+  /// (ADR 0006): `config("prefix")`, which readRobots sets to the part's
+  /// `prefix`, `<name>_` when not given, and `""` for the part of a flat
+  /// entry (a `prefix` given in a flat entry is overwritten).
+  ///
+  /// Throws mc_rtc::Configuration::Exception when `config` has no `prefix`.
+  std::string prefix() const;
 };
 
 /// One robot under `Robots:` (see GLOSSARY.md, Robot) and its parts.

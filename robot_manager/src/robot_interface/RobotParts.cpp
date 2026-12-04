@@ -68,6 +68,16 @@ void processPartSettings(mc_rtc::Configuration & config,
 
 } // namespace
 
+std::string PartConfig::module() const
+{
+  return config("module");
+}
+
+std::string PartConfig::prefix() const
+{
+  return config("prefix");
+}
+
 std::vector<RobotConfig> readRobots(const mc_rtc::Configuration & robots, double timestep)
 {
   std::vector<RobotConfig> result;
@@ -104,8 +114,7 @@ std::vector<RobotConfig> readRobots(const mc_rtc::Configuration & robots, double
         part.name = part_name;
         part.config = copyOf(parts(part_name));
         processPartSettings(part.config, timestep, robot_name, part_name);
-        part.module = static_cast<std::string>(part.config("module"));
-        part.prefix = part.config("prefix", part_name + "_");
+        part.config.add("prefix", part.config("prefix", part_name + "_"));
         robot.parts.push_back(std::move(part));
       }
     }
@@ -120,13 +129,13 @@ std::vector<RobotConfig> readRobots(const mc_rtc::Configuration & robots, double
       }
       config.load(entry);
       processPartSettings(config, timestep, robot_name, robot_name);
+      // A flat entry's part has no prefix, whatever the entry or its base say.
+      config.add("prefix", std::string{});
 
       PartConfig part;
       part.name = robot_name;
-      part.module = static_cast<std::string>(config("module"));
-      part.prefix = "";
       part.config = config;
-      robot.module = part.module;
+      robot.module = part.module();
       robot.parts.push_back(std::move(part));
     }
 
@@ -169,17 +178,17 @@ RobotParts::RobotParts(const RobotConfig & config, const robot_controller::Contr
     std::vector<std::string> module_joints;
     try
     {
-      module_joints = controller.jointNames(robot_controller::JointNamesOf::MODULE, part_config.module);
+      module_joints = controller.jointNames(robot_controller::JointNamesOf::MODULE, part_config.module());
     }
     catch(const std::exception & e)
     {
       throw std::runtime_error(fmt::format("[RobotManager] Cannot read the joints of module '{}' of {}: {}",
-                                           part_config.module, where(config.name, part_config.name), e.what()));
+                                           part_config.module(), where(config.name, part_config.name), e.what()));
     }
 
     Part part;
     part.name = part_config.name;
-    part.prefix = part_config.prefix;
+    part.prefix = part_config.prefix();
     part.robot_indices.reserve(module_joints.size());
     for(const auto & joint : module_joints)
     {
@@ -188,7 +197,7 @@ RobotParts::RobotParts(const RobotConfig & config, const robot_controller::Contr
       {
         throw std::runtime_error(fmt::format("[RobotManager] Joint '{}' of module '{}' of {} is not a joint of the "
                                              "robot (looked for '{}')",
-                                             joint, part_config.module, where(config.name, part_config.name),
+                                             joint, part_config.module(), where(config.name, part_config.name),
                                              part.prefix + joint));
       }
       auto & joint_owner = owner[it->second];
