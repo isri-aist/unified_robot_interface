@@ -1,0 +1,5 @@
+# RobotDriverFake config for the triorb part of CallM: the TriOrb module's
+# joints base_x, base_y, base_yaw, starting at the origin.
+joints: 3
+q0: [0.0, 0.0, 0.0]
+period: 0.002

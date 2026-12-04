@@ -10,7 +10,7 @@ std::unique_ptr<RobotInterfaceBase> RobotInterfaceFactory::makeInterface(const s
                                                                          const mc_rtc::Configuration & config,
                                                                          const uint8_t & buffer_size)
 {
-  fmt::print("[RobotInterfaceFactor] Making Interface for robot: {}\n", name);
+  fmt::print("[RobotInterfaceFactory] Making the interface of part '{}'\n", name);
   // "interface" selects the manager-side RobotInterfaceBase implementation.
   const std::string interface_type = config("interface", std::string{"interface_template"});
 
@@ -19,7 +19,7 @@ std::unique_ptr<RobotInterfaceBase> RobotInterfaceFactory::makeInterface(const s
     return std::make_unique<robot_manager::FMInterfaceTemplate>(name, config, buffer_size);
   }
 
-  fmt::print("[RobotInterfaceFactor][error] Robot interface type {} is not supported\n", interface_type);
+  fmt::print("[RobotInterfaceFactory][error] Robot interface type {} is not supported\n", interface_type);
 
   return nullptr;
 }

@@ -71,6 +71,42 @@ public:
 
   /// Latest command for `robot` in the given mode.
   virtual std::vector<double> command(const std::string & robot, ControlMode mode) const = 0;
+
+  /// Joint names of the robot named `robot` in the controller (its key under
+  /// `Robots:`, e.g. `callm`), in the robot's reference joint order: the
+  /// order of every joint vector exchanged with the controller for that robot
+  /// (`setEncoderValues`, `command`, ...). For a robot with several parts
+  /// these are the joints of the whole robot, each part's joints carrying
+  /// that part's prefix (ADR 0006): `base_x`, ..., `ur5e_shoulder_pan_joint`.
+  /// mc_rtc: `mc_rbdyn::Robot::refJointOrder()`.
+  ///
+  /// `uri manager` calls it once per robot at startup, before the control
+  /// loop, to map the robot's parts onto it (ADR 0005). It is not called in
+  /// the real-time loop.
+  ///
+  /// Throws `std::invalid_argument("Unknown robot '<robot>'")` if the
+  /// controller has no robot with that name. A RobotModule name is not a
+  /// robot name: `robotJointNames("CallM")` throws even when the robot
+  /// `callm` is built from the module `CallM`.
+  virtual std::vector<std::string> robotJointNames(const std::string & robot) const = 0;
+
+  /// Joint names of the RobotModule named `module` (e.g. `UR5e`, `JVRC1`), in
+  /// the module's own reference joint order, without any prefix: the order a
+  /// part's driver uses for its joints (`shoulder_pan_joint`, ...). Works
+  /// whether or not the controller has a robot built from that module; the
+  /// module is loaded if needed. mc_rtc:
+  /// `mc_rbdyn::RobotModule::ref_joint_order()` of the module loaded through
+  /// `mc_rbdyn::RobotLoader`.
+  ///
+  /// `uri manager` calls it once per part at startup, before the control
+  /// loop, to map the part's joints onto its robot's joints and to check that
+  /// every joint of the robot has exactly one part (ADR 0005). It is not
+  /// called in the real-time loop.
+  ///
+  /// Throws `std::invalid_argument("Unknown robot module '<module>'")` if no
+  /// RobotModule with that name can be loaded. A robot name is not a module
+  /// name: `moduleJointNames("callm")` throws.
+  virtual std::vector<std::string> moduleJointNames(const std::string & module) const = 0;
 };
 
 } // namespace robot_controller
