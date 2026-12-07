@@ -40,16 +40,14 @@ RobotDriverFake::RobotDriverFake(const std::string & config_path)
   if(!std::filesystem::is_regular_file(config_path)) reject(config_path, "file not found");
 
   mc_rtc::Configuration config;
-  std::string error;
   try
   {
     config = mc_rtc::Configuration(config_path);
   }
   catch(const std::exception & e)
   {
-    error = e.what();
+    reject(config_path, e.what());
   }
-  if(!error.empty()) reject(config_path, error);
   if(!config.has("joints")) reject(config_path, "'joints' is required");
 
   int joints = 0;
@@ -63,9 +61,8 @@ RobotDriverFake::RobotDriverFake(const std::string & config_path)
   }
   catch(const std::exception & e)
   {
-    error = e.what();
+    reject(config_path, e.what());
   }
-  if(!error.empty()) reject(config_path, error);
 
   if(joints <= 0) reject(config_path, "'joints' must be positive, got " + std::to_string(joints));
   if(q_.size() != static_cast<size_t>(joints))
