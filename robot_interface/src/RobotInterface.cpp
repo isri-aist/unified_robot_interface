@@ -1,6 +1,5 @@
 #include <robot_interface/RobotInterface.h>
 
-#include <robot_comm/CommunicationZenoh.h>
 #include <robot_comm/serialization/MessageTraits.h>
 
 #include <mc_rtc/logging.h>
