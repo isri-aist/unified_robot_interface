@@ -313,10 +313,8 @@ The manager relies on these methods of `Controller`:
 With `robotJointNames` and `moduleJointNames` the manager maps each part's joints onto
 its robot's joints, the part's joints being prefixed with its `prefix`
 (`<part>_` by default). It then checks that every joint of the robot has
-exactly one part, and stops with an error otherwise. Both throw
-`std::invalid_argument` naming the robot or module when they do not know it
-(`Unknown robot 'callm'`, `Unknown robot module 'CallM'`); the manager reports
-this as a startup error.
+exactly one part, and stops with an error otherwise. Both throw when they do
+not know the robot or module; the manager reports this as a startup error.
 
 ## Custom manager-side proxy
 

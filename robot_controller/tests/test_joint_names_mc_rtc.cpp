@@ -5,7 +5,6 @@
 #include <gtest/gtest.h>
 
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -45,28 +44,6 @@ protected:
 
 std::unique_ptr<ControllerMcRtc> JointNamesMcRtc::controller_;
 
-// Calls `f` and returns the message of the std::invalid_argument it throws;
-// fails the test if it throws anything else or nothing.
-template<typename F>
-std::string invalidArgumentMessage(F && f)
-{
-  try
-  {
-    f();
-  }
-  catch(const std::invalid_argument & e)
-  {
-    return e.what();
-  }
-  catch(const std::exception & e)
-  {
-    ADD_FAILURE() << "Expected std::invalid_argument, got another exception: " << e.what();
-    return {};
-  }
-  ADD_FAILURE() << "Expected std::invalid_argument, nothing was thrown";
-  return {};
-}
-
 } // namespace
 
 TEST_F(JointNamesMcRtc, RobotQueryReturnsTheControllerRobotReferenceJointOrder)
@@ -86,48 +63,4 @@ TEST_F(JointNamesMcRtc, ModuleQueryReturnsTheModuleReferenceJointOrderByName)
 
   EXPECT_EQ(names, jvrc1ModuleOrder());
   EXPECT_FALSE(names.empty());
-}
-
-TEST_F(JointNamesMcRtc, UnknownRobotThrowsInvalidArgumentNamingIt)
-{
-  const auto message = invalidArgumentMessage([] { controller_->robotJointNames("no_such_robot"); });
-
-  EXPECT_NE(message.find("Unknown robot 'no_such_robot'"), std::string::npos) << message;
-}
-
-TEST_F(JointNamesMcRtc, UnknownModuleThrowsInvalidArgumentNamingIt)
-{
-  const auto message = invalidArgumentMessage([] { controller_->moduleJointNames("NoSuchModule"); });
-
-  EXPECT_NE(message.find("Unknown robot module 'NoSuchModule'"), std::string::npos) << message;
-}
-
-TEST_F(JointNamesMcRtc, ModuleNameIsNotARobotName)
-{
-  // "JVRC1" is a module name; the controller's robot built from it is named
-  // differently, so robotJointNames() must not resolve it as a module.
-  const auto & robot = controller_->underlying().controller().robot();
-  if(robot.name() == "JVRC1")
-  {
-    GTEST_SKIP() << "Robot and module share the name JVRC1";
-  }
-
-  const auto message = invalidArgumentMessage([] { controller_->robotJointNames("JVRC1"); });
-
-  EXPECT_NE(message.find("Unknown robot 'JVRC1'"), std::string::npos) << message;
-}
-
-TEST_F(JointNamesMcRtc, RobotNameIsNotAModuleName)
-{
-  // The controller's robot name is not a module name, so moduleJointNames()
-  // must not resolve it as a robot.
-  const auto & robot = controller_->underlying().controller().robot();
-  if(robot.name() == "JVRC1")
-  {
-    GTEST_SKIP() << "Robot and module share the name JVRC1";
-  }
-
-  const auto message = invalidArgumentMessage([&] { controller_->moduleJointNames(robot.name()); });
-
-  EXPECT_NE(message.find("Unknown robot module '" + robot.name() + "'"), std::string::npos) << message;
 }

@@ -172,28 +172,12 @@ std::vector<double> ControllerMcRtc::command(const std::string & robot_name, Con
 
 std::vector<std::string> ControllerMcRtc::robotJointNames(const std::string & robot) const
 {
-  const auto & robots = impl_->controller().robots();
-  if(!robots.hasRobot(robot))
-  {
-    throw std::invalid_argument("Unknown robot '" + robot + "'");
-  }
-  return robots.robot(robot).refJointOrder();
+  return impl_->controller().robots().robot(robot).refJointOrder();
 }
 
 std::vector<std::string> ControllerMcRtc::moduleJointNames(const std::string & module) const
 {
-  if(!mc_rbdyn::RobotLoader::has_robot(module))
-  {
-    throw std::invalid_argument("Unknown robot module '" + module + "'");
-  }
-  try
-  {
-    return mc_rbdyn::RobotLoader::get_robot_module(module)->ref_joint_order();
-  }
-  catch(const mc_rtc::LoaderException & e)
-  {
-    throw std::invalid_argument("Unknown robot module '" + module + "': " + e.what());
-  }
+  return mc_rbdyn::RobotLoader::get_robot_module(module)->ref_joint_order();
 }
 
 extern "C"

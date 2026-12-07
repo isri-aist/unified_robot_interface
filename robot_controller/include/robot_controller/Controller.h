@@ -84,10 +84,9 @@ public:
   /// loop, to map the robot's parts onto it (ADR 0005). It is not called in
   /// the real-time loop.
   ///
-  /// Throws `std::invalid_argument("Unknown robot '<robot>'")` if the
-  /// controller has no robot with that name. A RobotModule name is not a
-  /// robot name: `robotJointNames("CallM")` throws even when the robot
-  /// `callm` is built from the module `CallM`.
+  /// Throws if the controller has no robot with that name. A RobotModule name
+  /// is not a robot name: `robotJointNames("CallM")` throws even when the
+  /// robot `callm` is built from the module `CallM`.
   virtual std::vector<std::string> robotJointNames(const std::string & robot) const = 0;
 
   /// Joint names of the RobotModule named `module` (e.g. `UR5e`, `JVRC1`), in
@@ -103,9 +102,8 @@ public:
   /// every joint of the robot has exactly one part (ADR 0005). It is not
   /// called in the real-time loop.
   ///
-  /// Throws `std::invalid_argument("Unknown robot module '<module>'")` if no
-  /// RobotModule with that name can be loaded. A robot name is not a module
-  /// name: `moduleJointNames("callm")` throws.
+  /// Throws if no RobotModule with that name can be loaded. A robot name is
+  /// not a module name: `moduleJointNames("callm")` throws.
   virtual std::vector<std::string> moduleJointNames(const std::string & module) const = 0;
 };
 

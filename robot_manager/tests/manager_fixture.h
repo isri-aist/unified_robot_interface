@@ -133,7 +133,7 @@ public:
   }
 
   /// Answer robotJointNames(`robot`) with `joints` from now on. Robots not set
-  /// throw std::invalid_argument, as the real backend does.
+  /// throw, as the real backend does.
   void setRobotJointNames(const std::string & robot, Names joints)
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -141,7 +141,7 @@ public:
   }
 
   /// Answer moduleJointNames(`module`) with `joints` from now on. Modules not
-  /// set throw std::invalid_argument, as the real backend does.
+  /// set throw, as the real backend does.
   void setModuleJointNames(const std::string & module, Names joints)
   {
     std::lock_guard<std::mutex> lock(mutex_);
