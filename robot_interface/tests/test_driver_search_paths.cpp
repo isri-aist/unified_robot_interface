@@ -68,10 +68,10 @@ std::vector<double> loadTestDriverQ(const std::vector<std::string> & paths)
 
 // Runs `uri viewer` once: with interrupt already set it returns 0 right after
 // the driver loads, 1 if the driver is not found.
-int runViewerOnce(const std::string & config_path)
+int runViewerOnce(const std::string & config_path, const std::string & name = "")
 {
   const std::atomic<bool> interrupt{true};
-  return runRobotStateViewer(config_path, "", 10.0, interrupt);
+  return runRobotStateViewer(config_path, name, 10.0, interrupt);
 }
 
 const std::string viewer_robot_interface = "  driver: SearchPathTestDriver\n"
@@ -223,4 +223,45 @@ TEST(DriverSearchPathsViewer, InvalidDriverPathsIsAnError)
   TempYaml yaml("viewer_invalid.yaml",
                 std::string{"driver_paths: "} + TEST_DRIVER_DIR + "\nrobot_interface:\n" + viewer_robot_interface);
   EXPECT_THROW(runViewerOnce(yaml.path.string()), std::runtime_error);
+}
+
+namespace
+{
+
+/// A manager config with the robot `callm` made of the parts `arm`, whose
+/// driver loads, and, unless `arm_only`, `base`, whose driver does not exist.
+std::string managerConfigWithParts(bool arm_only = false)
+{
+  std::string yaml = std::string{"DriverPaths: ["} + TEST_DRIVER_DIR + "]\nRobots:\n  callm:\n    module: CallM\n"
+                     + "    parts:\n      arm:\n        robot_interface:\n"
+                     + "          driver: SearchPathTestDriver\n          ip: 127.0.0.1\n          port: 0\n";
+  if(!arm_only)
+  {
+    yaml += "      base:\n        robot_interface:\n          driver: NoSuchDriver\n          ip: 127.0.0.1\n"
+            "          port: 0\n";
+  }
+  return yaml;
+}
+
+} // namespace
+
+TEST(DriverSearchPathsViewer, PartIsSelectedByName)
+{
+  EnvGuard env;
+  TempYaml yaml("viewer_parts.yaml", managerConfigWithParts());
+  EXPECT_EQ(runViewerOnce(yaml.path.string(), "arm"), 0);
+}
+
+TEST(DriverSearchPathsViewer, LonePartIsSelectedWithoutName)
+{
+  EnvGuard env;
+  TempYaml yaml("viewer_lone_part.yaml", managerConfigWithParts(true));
+  EXPECT_EQ(runViewerOnce(yaml.path.string()), 0);
+}
+
+TEST(DriverSearchPathsViewer, RobotWithPartsIsNotAValidName)
+{
+  EnvGuard env;
+  TempYaml yaml("viewer_robot_name.yaml", managerConfigWithParts());
+  EXPECT_THROW(runViewerOnce(yaml.path.string(), "callm"), std::runtime_error);
 }

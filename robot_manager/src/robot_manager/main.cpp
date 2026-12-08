@@ -72,8 +72,9 @@ int main(int argc, char * argv[])
       ->add_option("-c,--config", viewer_config_path,
                    "Path to robot interface config file, or the manager's mc_rtc.yaml (YAML)")
       ->required();
-  viewer_cmd->add_option("-n,--name", viewer_name,
-                         "Robot to view under 'Robots' when --config is an mc_rtc.yaml with several robots");
+  viewer_cmd->add_option(
+      "-n,--name", viewer_name,
+      "Flat robot or part to view under 'Robots' when --config is an mc_rtc.yaml with several robots or parts");
   viewer_cmd->add_option("-r,--rate", viewer_rate_hz, "Display refresh rate in Hz")->default_val(10.0);
 
   std::string driver_name;

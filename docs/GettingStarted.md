@@ -267,13 +267,17 @@ robot_interface:
 uri viewer -c viewer.yaml --rate 10
 ```
 
-It also accepts the manager's `mc_rtc.yaml` directly and uses that robot's
-`robot_interface` section. Pick the robot with `-n` when there are several:
+It also accepts the manager's `mc_rtc.yaml` directly and uses the
+`robot_interface` section of a flat robot or of one part. Pick it with `-n`
+when there are several:
 
 ```bash
 uri viewer -c robot_manager/etc/mc_rtc_ur5e_sim.yaml
-uri viewer -c robot_manager/etc/mc_rtc_callm.yaml -n <robot>
+uri viewer -c robot_manager/etc/mc_rtc_callm_ursim.yaml -n ur5e
 ```
+
+The viewer opens the driver itself: do not run it while that robot's or
+part's `uri interface` is running.
 
 ```text
 Robot State Viewer — RobotDriverRTDE @ 192.168.1.6

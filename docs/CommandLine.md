@@ -51,7 +51,7 @@ uri viewer -c <config.yaml> [-n <name>] [-r <rate>]
 | Option | Meaning |
 |---|---|
 | `-c, --config <file>` | Robot interface configuration, or the manager's `mc_rtc.yaml`, **required** |
-| `-n, --name <name>` | Robot to view under `Robots:`, when `--config` is an `mc_rtc.yaml` with several robots |
+| `-n, --name <name>` | Flat robot or part to view under `Robots:`, when `--config` is an `mc_rtc.yaml` with several robots or parts |
 | `-r, --rate <hz>` | Display refresh rate (default 10) |
 
 It only reads the state and never sends commands. It finds drivers the same way
