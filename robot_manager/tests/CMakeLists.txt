@@ -127,3 +127,17 @@ gtest_discover_tests(
   PROPERTIES
   TIMEOUT 60
 )
+
+# RobotInterfaceBase::isInitialized() follows the part's robot by default.
+add_executable(test_interface_initialized test_interface_initialized.cpp)
+target_link_libraries(
+  test_interface_initialized
+  PRIVATE GTest::gtest_main robot_manager robot_interface robot_interface_lib
+          mc_rtc::mc_rtc_loader
+)
+target_link_options(test_interface_initialized PRIVATE -Wl,--disable-new-dtags)
+gtest_discover_tests(
+  test_interface_initialized
+  PROPERTIES
+  TIMEOUT 60
+)

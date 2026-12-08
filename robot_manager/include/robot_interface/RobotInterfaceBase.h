@@ -57,12 +57,12 @@ public:
   /// Sends nothing until the robot is initialized.
   virtual void updateControl(robot_controller::Controller & gc) = 0;
 
-  /// True once the part's robot has been initialized in the controller,
-  /// that is once every part of the robot has sent a first state. The
-  /// controller only runs once every robot is initialized.
+  /// True once every part of this robot has sent its first state. The
+  /// controller does not run until every interface returns true. An override
+  /// should still require robot().isInitialized().
   [[nodiscard]] virtual bool isInitialized() const
   {
-    return true;
+    return robot_ != nullptr && robot_->isInitialized();
   }
 
   /// Why the connection to the part counts as lost, or empty while it is

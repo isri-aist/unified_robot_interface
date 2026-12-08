@@ -24,11 +24,6 @@ public:
   void updateSensors(robot_controller::Controller & gc) override;
   void updateControl(robot_controller::Controller & gc) override;
 
-  [[nodiscard]] bool isInitialized() const override
-  {
-    return robot().isInitialized();
-  }
-
   [[nodiscard]] std::string connectionError() const override
   {
     return connection_error_;

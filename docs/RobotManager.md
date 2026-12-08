@@ -339,12 +339,17 @@ public:
   void reset() override {}
   void stop() override {}
 
-  void updateSensors(robot_controller::Controller & gc) override { /* receive State, gc.setEncoderValues(...) */ }
-  void updateControl(robot_controller::Controller & gc) override { /* gc.command(...), send Command */ }
-  bool isInitialized() const override { /* true once gc.initializeRobot() was called */ }
+  // Receive the part's State, then robot().setState(name(), state).
+  void updateSensors(robot_controller::Controller & gc) override {}
+  // Once robot().isInitialized(): send robot().command(name(), mode, gc) as a Command.
+  void updateControl(robot_controller::Controller & gc) override {}
   std::string connectionError() const override { /* empty while connected, see Connection loss */ }
 };
 ```
+
+`isInitialized()` follows the robot by default: the controller does not run
+until every part of the robot has sent a state. An override should still
+require `robot().isInitialized()`.
 
 Then register it under a new name in `RobotInterfaceFactory::makeInterface`,
 and select it with `interface: <name>` on the part.
