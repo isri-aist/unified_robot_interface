@@ -497,6 +497,8 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
   /* Check timestep compatifibility between mc_rtc and robot */
   double controller_s = controller_->timeStep();
   size_t max_step_size{0};
+  // The main loop ticks at the smallest part time step.
+  double min_cycle_s = controller_s;
   for(auto & [part_name, interface] : interfaces_)
   {
     double cycle_s = interface->dt();
@@ -524,6 +526,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     if(max_step_size < step_size)
     {
       max_step_size = step_size;
+      min_cycle_s = cycle_s;
     }
   }
 
@@ -542,7 +545,8 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
                           { interface_ptr->controlThread(*controller_, start_mutex_, start_cv_, start_control_); });
   }
 
-  main_thread_ = std::make_unique<std::thread>(&RobotManager::mainThread, this, max_step_size, std::ref(interrupt));
+  main_thread_ =
+      std::make_unique<std::thread>(&RobotManager::mainThread, this, max_step_size, min_cycle_s, std::ref(interrupt));
 
   fmt::print("manager init done\n");
 }
@@ -585,12 +589,9 @@ ManagerConfig readManagerConfig(const mc_rtc::Configuration & config, double tim
   return result;
 }
 
-void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interrupt)
+void RobotManager::mainThread(size_t step_size, double cycle_s, const std::atomic<bool> & interrupt)
 {
   size_t step = 0;
-
-  double cycle_s = 0.005; // fallback: 200Hz
-  if(!interfaces_.empty()) cycle_s = interfaces_.begin()->second->dt();
 
   using Clock = std::chrono::steady_clock;
   using Duration = std::chrono::duration<double>;

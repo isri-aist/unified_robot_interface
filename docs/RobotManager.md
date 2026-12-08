@@ -169,13 +169,10 @@ rule is broken, with an error naming the part and its robot:
   part.
 - `Timestep` is an exact multiple of `controller.time_step`.
 
-The main loop ticks at the part period and calls mc_rtc's `run()` every
-`Timestep / time_step` ticks. For example, `Timestep: 0.005` with
-`time_step: 0.001` gives a 1 kHz loop and mc_rtc at 200 Hz. Between mc_rtc
-runs, the last command is sent again.
-
-> The main loop period is taken from the **first** part. With several parts,
-> give them the same `time_step`.
+The main loop ticks at the smallest `time_step` of all parts and calls
+mc_rtc's `run()` every `Timestep / time_step` ticks. For example,
+`Timestep: 0.005` with `time_step: 0.001` gives a 1 kHz loop and mc_rtc at
+200 Hz. Between mc_rtc runs, the last command is sent again, to every part.
 
 ## Startup sequence
 

@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <exception>
 #include <optional>
 #include <string>
@@ -295,4 +296,50 @@ callm:
   robot.updateSensors(backend);
   EXPECT_EQ(velocityCalls(), 2) << "Velocities reached the backend although the base's latest state had none";
   EXPECT_EQ(encoderCalls(), 5);
+}
+
+// ─── The main loop ticks at the smallest time step ──────────────────────────
+
+namespace
+{
+
+/// Number of controller runs during `window`, once the controller runs.
+int runsDuring(ManagerRig & rig, std::chrono::milliseconds window)
+{
+  auto & backend = rig.controller();
+  if(!waitFor([&] { return backend.runs > 0; })) return -1;
+  const int before = backend.runs;
+  std::this_thread::sleep_for(window);
+  return backend.runs - before;
+}
+
+/// Run a two-part robot whose base and arm have the given time steps, with
+/// the controller at 4 ms, and expect the controller to run every 4 ms.
+void expectControllerRate(double base_time_step, double arm_time_step)
+{
+  ManagerRig rig(0.004);
+  PartOptions base;
+  base.time_step = base_time_step;
+  PartOptions arm;
+  arm.time_step = arm_time_step;
+  addTwoPartRobot(rig, base, arm);
+  rig.startManager();
+
+  const auto window = std::chrono::milliseconds(400);
+  const int runs = runsDuring(rig, window);
+  ASSERT_GE(runs, 0) << "The controller never ran";
+  // 100 runs expected; a loop ticking at the slow part's period gives 50.
+  EXPECT_GE(runs, 75) << "The controller ran " << runs << " times in 400 ms instead of about 100";
+}
+
+} // namespace
+
+TEST(ManagerLoopPeriod, ControllerKeepsItsRateWhenTheBaseIsTheFastPart)
+{
+  expectControllerRate(0.002, 0.004);
+}
+
+TEST(ManagerLoopPeriod, ControllerKeepsItsRateWhenTheArmIsTheFastPart)
+{
+  expectControllerRate(0.004, 0.002);
 }

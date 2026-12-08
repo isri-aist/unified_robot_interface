@@ -142,7 +142,8 @@ private:
   /* Multi-threading */
   std::condition_variable cv_;
   std::vector<std::thread> threads_;
-  void mainThread(size_t step_size, const std::atomic<bool> & interrupt);
+  // Ticks every `cycle_s` seconds and runs the controller every `step_size` ticks.
+  void mainThread(size_t step_size, double cycle_s, const std::atomic<bool> & interrupt);
 
   /* Replace tools */
   struct ReplaceRequest
