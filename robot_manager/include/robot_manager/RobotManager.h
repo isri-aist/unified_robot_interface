@@ -28,6 +28,19 @@ namespace robot_manager
 /// (see RobotManager's constructor from a configuration and a backend).
 void run(void * data, const std::atomic<bool> & interrupt);
 
+/// The manager's settings, read from mc_rtc.yaml.
+struct ManagerConfig
+{
+  /// The robots under `Robots:` and their parts.
+  std::vector<RobotConfig> robots;
+  /// Top-level `DriverPaths`.
+  std::vector<std::string> driver_paths;
+};
+
+/// Read the manager's settings from `config`. `timestep` is the default
+/// `controller.time_step` of each part. Throws if `config` is invalid.
+ManagerConfig readManagerConfig(const mc_rtc::Configuration & config, double timestep);
+
 /// Create a RobotManager from an mc_rtc.yaml file. Returns an owning pointer
 /// to it.
 void * init(const std::string & mc_config_path, uint64_t & cycle_ns, const std::atomic<bool> & interrupt);
@@ -109,8 +122,8 @@ public:
 
 private:
   /// What both public constructors share: take `config` (mc_rtc.yaml-shaped,
-  /// with `timestep` the global Timestep), validate it and fill its defaults,
-  /// create the backend from the processed configuration with
+  /// with `timestep` the global Timestep), read the robots and their parts
+  /// from it (readManagerConfig()), create the backend from `config` with
   /// `make_controller`, then initialize every robot.
   template<typename MakeController>
   RobotManager(const mc_rtc::Configuration & config,
@@ -132,7 +145,7 @@ private:
   void launchZenohRouter();
   std::unique_ptr<zenoh::Session> zenoh_router_;
 
-  // Robots and their parts, read from `Robots:` by processConfig().
+  // Robots and their parts, read from `Robots:` by readManagerConfig().
   std::vector<RobotConfig> robot_configs_{};
   // Robot name -> its parts' mapping and merged state, built in init() from
   // robot_configs_ and the backend's robotJointNames() and
@@ -151,12 +164,8 @@ private:
   // Top-level DriverPaths, written into each autostarted interface's config.
   std::vector<std::string> driver_paths_{};
 
-  /* Process configuration */
-  void processConfig();
-  // mc_rtc.yaml-shaped manager configuration, defaults filled by processConfig()
+  // The manager's mc_rtc.yaml configuration, as given.
   mc_rtc::Configuration config_;
-  // Global `Timestep`, the default of each robot's `controller.time_step`
-  double timestep_{0.0};
 
   /* Start */
   // Start with main thread

@@ -181,7 +181,7 @@ runs, the last command is sent again.
 
 ![Init handshake and control loop](images/init_sequence.svg)
 
-1. **Config processing** (`processConfig`, `readRobots`) reads robots and
+1. **Config processing** (`readManagerConfig`, `readRobots`) reads robots and
    their parts, fills in the few defaults per part, resolves `base:`,
    validates required keys, part names and `DriverPaths`, and picks the protocol.
 2. **Controller**: `ControllerLoader` loads the backend named by `Controller:`

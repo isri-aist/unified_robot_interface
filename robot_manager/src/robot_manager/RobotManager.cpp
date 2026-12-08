@@ -50,11 +50,13 @@ RobotManager::RobotManager(const mc_rtc::Configuration & config,
                            double timestep,
                            MakeController && make_controller,
                            const std::atomic<bool> & interrupt)
-: timestep_(timestep)
 {
-  // Own a copy: processConfig() fills defaults in place.
+  // Own a copy: mc_rtc::Configuration copies share their data.
   config_.load(config);
-  processConfig();
+
+  auto settings = readManagerConfig(config_, timestep);
+  robot_configs_ = std::move(settings.robots);
+  driver_paths_ = std::move(settings.driver_paths);
   fmt::print("{}\n", config_("Robots").dump(true, true));
 
   controller_ = std::forward<MakeController>(make_controller)(config_);
@@ -570,22 +572,18 @@ void RobotManager::launchZenohRouter()
 
 // TODO: move all configuration processing (defaults, validation, DriverPaths)
 // out of RobotManager into its own class; Removing dependency on mc_rtc
-void RobotManager::processConfig()
+ManagerConfig readManagerConfig(const mc_rtc::Configuration & config, double timestep)
 {
-  if(!config_.has("Robots"))
+  if(!config.has("Robots"))
   {
     throw std::runtime_error(
         fmt::format("No `Robots` section in the configuration, see etc/mc_rtc.yaml for an example\n"));
   }
 
-  fmt::print("manager processConfig 1\n");
-
-  driver_paths_ = robot_interface::driverPathsFromConfig(config_, "DriverPaths", "mc_rtc configuration");
-
-  // Defaults and validation per part; flat entries are robots of one part.
-  robot_configs_ = readRobots(config_("Robots"), timestep_);
-
-  fmt::print("manager processConfig done\n");
+  ManagerConfig result;
+  result.driver_paths = robot_interface::driverPathsFromConfig(config, "DriverPaths", "mc_rtc configuration");
+  result.robots = readRobots(config("Robots"), timestep);
+  return result;
 }
 
 void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interrupt)
