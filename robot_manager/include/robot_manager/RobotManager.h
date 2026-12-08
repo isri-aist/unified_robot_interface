@@ -3,6 +3,7 @@
 #include <robot_comm/CommunicationFactory.h>
 #include <robot_controller/ControllerLoader.h>
 #include <robot_interface/RobotInterfaceFactory.h>
+#include <robot_interface/RobotParts.h>
 
 #include <mc_control/mc_global_controller.h>
 #include <mc_rtc/SignalSlot.h>
@@ -26,15 +27,28 @@ namespace robot_manager
 /// interrupt is set.
 void run(void * data, const std::atomic<bool> & interrupt);
 
+/// The manager's settings, read from mc_rtc.yaml.
+struct ManagerConfig
+{
+  /// The robots under `Robots:` and their parts.
+  std::vector<RobotConfig> robots;
+  /// Top-level `DriverPaths`.
+  std::vector<std::string> driver_paths;
+};
+
+/// Read the manager's settings from `config`. `timestep` is the default
+/// `controller.time_step` of each part. Throws if `config` is invalid.
+ManagerConfig readManagerConfig(const mc_rtc::Configuration & config, double timestep);
+
 /// Create a RobotManager from an mc_rtc.yaml file. Returns an owning pointer
 /// to it.
 void * init(const std::string & mc_config_path, uint64_t & cycle_ns, const std::atomic<bool> & interrupt);
 
-/// Core of `uri manager`: runs the controller and one proxy per robot.
+/// Core of `uri manager`: runs the controller and one proxy per part.
 ///
 /// Reads the `Robots:` section of mc_rtc.yaml, starts the co-located
-/// interfaces (`autostart`), sends each robot its init query, then exchanges
-/// states and commands with every robot. See docs/RobotManager.md.
+/// interfaces (`autostart`), sends each part its init query, then exchanges
+/// states and commands with every part. See docs/RobotManager.md.
 class RobotManager
 {
 public:
@@ -43,6 +57,13 @@ public:
   /// Load `mc_config_path` and initialize every robot. Returns once all
   /// robots are initialized or interrupt is set.
   RobotManager(const std::string & mc_config_path, const std::atomic<bool> & interrupt);
+
+  /// Same as above, from an already loaded configuration and a given
+  /// controller backend (used by tests). `Controller:` is ignored. Throws if
+  /// `controller` is null.
+  RobotManager(const mc_rtc::Configuration & config,
+               std::unique_ptr<robot_controller::Controller> controller,
+               const std::atomic<bool> & interrupt);
 
   ~RobotManager();
 
@@ -57,7 +78,7 @@ public:
     return *controller_;
   }
 
-  /// Robot name -> manager-side proxy.
+  /// Part name -> manager-side proxy.
   [[nodiscard]] const auto & interfaces()
   {
     return interfaces_;
@@ -70,6 +91,19 @@ public:
   }
 
 private:
+  /// Shared by the public constructors. `make_controller` creates the backend
+  /// from `config`.
+  template<typename MakeController>
+  RobotManager(const mc_rtc::Configuration & config,
+               double timestep,
+               MakeController && make_controller,
+               const std::atomic<bool> & interrupt);
+
+  /// From the parsed mc_rtc.yaml, with the backend plugin named by
+  /// `Controller:`.
+  RobotManager(const mc_control::MCGlobalController::GlobalConfiguration & gconfig,
+               const std::atomic<bool> & interrupt);
+
   void init(const std::atomic<bool> & interrupt);
 
   robot_controller::ControllerLoader controller_loader_{};
@@ -79,19 +113,24 @@ private:
   void launchZenohRouter();
   std::unique_ptr<zenoh::Session> zenoh_router_;
 
+  // Robots and their parts, read from `Robots:`.
+  std::vector<RobotConfig> robot_configs_{};
+  // Robot name -> RobotParts. Declared before interfaces_, which point into
+  // it, so that it outlives them.
+  std::unordered_map<std::string, std::unique_ptr<RobotParts>> robots_{};
+  // Part name -> manager-side proxy.
   std::unordered_map<std::string, std::unique_ptr<RobotInterfaceBase>> interfaces_{};
 
   /* Co-located robot_interface processes (robot_interface.autostart: true) */
-  static bool autostartEnabled(const mc_rtc::Configuration & robot_config);
-  pid_t spawnRobotInterface(const std::string & robot_name, const mc_rtc::Configuration & robot_config);
+  static bool autostartEnabled(const mc_rtc::Configuration & part_config);
+  pid_t spawnRobotInterface(const std::string & part_name, const mc_rtc::Configuration & part_config);
   void stopSpawnedInterfaces();
   std::unordered_map<std::string, pid_t> spawned_interfaces_{};
   // Top-level DriverPaths, written into each autostarted interface's config.
   std::vector<std::string> driver_paths_{};
 
-  /* Process configuration */
-  void processGConfig(mc_control::MCGlobalController::GlobalConfiguration & gconfig);
-  mc_control::MCGlobalController::GlobalConfiguration gconfig_;
+  // The manager's mc_rtc.yaml configuration, as given.
+  mc_rtc::Configuration config_;
 
   /* Start */
   // Start with main thread
@@ -103,7 +142,8 @@ private:
   /* Multi-threading */
   std::condition_variable cv_;
   std::vector<std::thread> threads_;
-  void mainThread(size_t step_size, const std::atomic<bool> & interrupt);
+  // Ticks every `cycle_s` seconds and runs the controller every `step_size` ticks.
+  void mainThread(size_t step_size, double cycle_s, const std::atomic<bool> & interrupt);
 
   /* Replace tools */
   struct ReplaceRequest

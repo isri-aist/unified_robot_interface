@@ -90,7 +90,7 @@ private:
   mc_rtc::Configuration comm_config_;
   std::unique_ptr<robot_comm::Communication> comm_;
 
-  // Local to this machine, never received from the manager (ADR 0002).
+  // Local to this machine, never received from the manager.
   bool has_extra_driver_paths_;
   std::vector<std::string> driver_search_paths_;
   PluginLoader<RobotDriver> driver_loader_;

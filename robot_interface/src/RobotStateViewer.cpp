@@ -17,6 +17,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -123,23 +124,36 @@ int runRobotStateViewer(const std::string & config_path,
   if(!config.has("robot_interface") && config.has("Robots"))
   {
     extra_paths = robot_interface::driverPathsFromConfig(config, "DriverPaths", config_path);
+    // Each flat robot and each part has one interface, selected by its name.
     auto robots = config("Robots");
-    const auto robot_names = robots.keys();
-    std::string robot_name = name;
-    if(robot_name.empty())
+    std::map<std::string, mc_rtc::Configuration> interfaces;
+    for(const auto & robot_name : robots.keys())
     {
-      if(robot_names.size() != 1)
+      const auto entry = robots(robot_name);
+      if(!entry.has("parts"))
       {
-        mc_rtc::log::error_and_throw("'{}' defines {} robots under 'Robots', select one with --name", config_path,
-                                     robot_names.size());
+        interfaces.emplace(robot_name, entry);
+        continue;
       }
-      robot_name = robot_names.front();
+      const auto parts = entry("parts");
+      for(const auto & part_name : parts.keys()) interfaces.emplace(part_name, parts(part_name));
     }
-    if(!robots.has(robot_name))
+    std::string selected = name;
+    if(selected.empty())
     {
-      mc_rtc::log::error_and_throw("No robot named '{}' under 'Robots' in '{}'", robot_name, config_path);
+      if(interfaces.size() != 1)
+      {
+        mc_rtc::log::error_and_throw("'{}' defines {} robots or parts under 'Robots', select one with --name",
+                                     config_path, interfaces.size());
+      }
+      selected = interfaces.begin()->first;
     }
-    config = robots(robot_name);
+    const auto it = interfaces.find(selected);
+    if(it == interfaces.end())
+    {
+      mc_rtc::log::error_and_throw("No flat robot or part named '{}' under 'Robots' in '{}'", selected, config_path);
+    }
+    config = it->second;
   }
   else
   {

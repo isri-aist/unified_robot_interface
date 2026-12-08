@@ -11,8 +11,8 @@
 namespace robot_manager
 {
 
-/// Default manager-side proxy: joint state and sensors in, one command type
-/// (`controller.mode`) out.
+/// Default manager-side proxy of a part: joint state and sensors in, one
+/// command type (`controller.mode`) out.
 class FMInterfaceTemplate : public RobotInterfaceBase
 {
 public:
@@ -24,11 +24,6 @@ public:
   void updateSensors(robot_controller::Controller & gc) override;
   void updateControl(robot_controller::Controller & gc) override;
 
-  [[nodiscard]] bool isInitialized() const override
-  {
-    return gc_initialized_;
-  }
-
   [[nodiscard]] std::string connectionError() const override
   {
     return connection_error_;
@@ -37,7 +32,8 @@ public:
 private:
   void checkConnection();
 
-  bool gc_initialized_ = false;
+  // Whether the part has sent a state with positions.
+  bool has_state_ = false;
 
   // Connection watchdog (network_interface.connection_timeout_ms)
   std::chrono::milliseconds connection_timeout_;

@@ -71,6 +71,15 @@ public:
 
   /// Latest command for `robot` in the given mode.
   virtual std::vector<double> command(const std::string & robot, ControlMode mode) const = 0;
+
+  /// Joint names of the robot `robot` (its key under `Robots:`), in the order
+  /// of every joint vector exchanged with the controller for it. Throws if
+  /// the controller has no such robot.
+  virtual std::vector<std::string> robotJointNames(const std::string & robot) const = 0;
+
+  /// Joint names of the RobotModule `module`, without prefix, in the order
+  /// its driver uses. Throws if the module cannot be loaded.
+  virtual std::vector<std::string> moduleJointNames(const std::string & module) const = 0;
 };
 
 } // namespace robot_controller

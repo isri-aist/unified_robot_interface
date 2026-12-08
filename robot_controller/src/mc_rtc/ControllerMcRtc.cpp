@@ -1,5 +1,7 @@
 #include <robot_controller/mc_rtc/ControllerMcRtc.h>
 
+#include <mc_rbdyn/RobotLoader.h>
+
 #include <stdexcept>
 
 namespace robot_controller
@@ -166,6 +168,16 @@ std::vector<double> ControllerMcRtc::command(const std::string & robot_name, Con
   }
 
   return values;
+}
+
+std::vector<std::string> ControllerMcRtc::robotJointNames(const std::string & robot) const
+{
+  return impl_->controller().robots().robot(robot).refJointOrder();
+}
+
+std::vector<std::string> ControllerMcRtc::moduleJointNames(const std::string & module) const
+{
+  return mc_rbdyn::RobotLoader::get_robot_module(module)->ref_joint_order();
 }
 
 extern "C"

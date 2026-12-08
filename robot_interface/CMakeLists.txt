@@ -23,6 +23,7 @@ jrl_find_package(mc_rtc REQUIRED)
 
 # ── Build ─────────────────────────────────────────────────────────────────────
 add_subdirectory(src)
+add_subdirectory(drivers/fake)
 
 if(BUILD_TESTING)
   jrl_include_ctest()

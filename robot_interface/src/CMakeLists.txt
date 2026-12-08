@@ -58,7 +58,7 @@ if(robot_comm_FOUND)
   target_link_libraries(robot_interface_lib PUBLIC robot_comm::robot_comm)
 else()
   # Monorepo build: targets are defined by robot_comm subdirectory.
-  target_link_libraries(robot_interface_lib PUBLIC robot_comm zenoh)
+  target_link_libraries(robot_interface_lib PUBLIC robot_comm)
 endif()
 
 target_include_directories(

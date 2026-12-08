@@ -58,3 +58,12 @@ add_ri_test(test_link_loss test_link_loss.cpp)
 target_link_libraries(
   test_link_loss PRIVATE robot_interface_lib mc_rtc::mc_rtc_loader
 )
+
+add_ri_test(test_driver_fake test_driver_fake.cpp)
+target_link_libraries(
+  test_driver_fake PRIVATE robot_interface_lib mc_rtc::mc_rtc_loader
+)
+target_compile_definitions(
+  test_driver_fake PRIVATE FAKE_DRIVER_DIR="$<TARGET_FILE_DIR:RobotDriverFake>"
+)
+add_dependencies(test_driver_fake RobotDriverFake)

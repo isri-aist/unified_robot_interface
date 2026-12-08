@@ -39,6 +39,12 @@ public:
 
   std::vector<double> command(const std::string & robot_name, ControlMode mode) const override;
 
+  /// Robots come from the controller's robots; modules are loaded through
+  /// `mc_rbdyn::RobotLoader`.
+  std::vector<std::string> robotJointNames(const std::string & robot) const override;
+
+  std::vector<std::string> moduleJointNames(const std::string & module) const override;
+
   mc_control::MCGlobalController & underlying()
   {
     return *impl_;

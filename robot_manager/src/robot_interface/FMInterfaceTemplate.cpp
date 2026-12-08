@@ -17,7 +17,7 @@ ControlMode parseModeString(const std::string & mode)
   return POSITION;
 }
 
-// Time the robot gets to send its first state once the control loop runs
+// Time the part gets to send its first state once the control loop runs
 constexpr auto first_state_timeout = std::chrono::seconds(10);
 } // namespace
 
@@ -55,7 +55,7 @@ void FMInterfaceTemplate::checkConnection()
     return;
   }
 
-  if(!gc_initialized_)
+  if(!has_state_)
   {
     if(now - *first_update_ > first_state_timeout)
       connection_error_ = fmt::format("no state received within {} s", first_state_timeout.count());
@@ -70,7 +70,7 @@ void FMInterfaceTemplate::checkConnection()
   }
 }
 
-void FMInterfaceTemplate::updateSensors(robot_controller::Controller & gc)
+void FMInterfaceTemplate::updateSensors(robot_controller::Controller &)
 {
   checkConnection();
 
@@ -88,43 +88,37 @@ void FMInterfaceTemplate::updateSensors(robot_controller::Controller & gc)
     last_state_arrival_ = arrival;
   }
 
-  if(!s->position.empty()) gc.setEncoderValues(name(), s->position);
-  if(!s->velocity.empty()) gc.setEncoderVelocities(name(), s->velocity);
-  if(!s->torque.empty()) gc.setJointTorques(name(), s->torque);
-
-  for(const auto & bs : s->bodySensors)
-    gc.setBodySensor(name(), bs.name, bs.orientation, bs.angularVelocity, bs.linearAcceleration);
-
-  for(const auto & fs : s->forceSensors) gc.setForceSensor(name(), fs.name, fs.force, fs.torque);
-
-  if(!gc_initialized_ && !s->position.empty())
+  try
   {
-    gc.initializeRobot(name(), s->position);
-
-    gc_initialized_ = true;
-
-    fmt::print("[FMInterfaceTemplate] '{}' robot initialized\n", name());
+    robot().setState(name(), *s);
   }
+  catch(const std::exception & e)
+  {
+    // An invalid state stops the controller, like a lost connection.
+    if(connection_error_.empty()) connection_error_ = e.what();
+    return;
+  }
+  if(!s->position.empty()) has_state_ = true;
 }
 
 void FMInterfaceTemplate::updateControl(robot_controller::Controller & gc)
 {
-  if(!gc_initialized_) return;
+  if(!robot().isInitialized()) return;
 
   robot_comm::Command command;
 
   switch(control_mode_)
   {
     case POSITION:
-      command.position = gc.command(name(), robot_controller::ControlMode::POSITION);
+      command.position = robot().command(name(), robot_controller::ControlMode::POSITION, gc);
       break;
 
     case VELOCITY:
-      command.velocity = gc.command(name(), robot_controller::ControlMode::VELOCITY);
+      command.velocity = robot().command(name(), robot_controller::ControlMode::VELOCITY, gc);
       break;
 
     case TORQUE:
-      command.torque = gc.command(name(), robot_controller::ControlMode::TORQUE);
+      command.torque = robot().command(name(), robot_controller::ControlMode::TORQUE, gc);
       break;
   }
 
