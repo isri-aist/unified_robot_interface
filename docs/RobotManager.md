@@ -23,7 +23,7 @@ uri manager -c /path/to/mc_rtc.yaml
 | `robot_manager::RobotManager` | `robot_manager/src/robot_manager/RobotManager.cpp` | Config processing, autostart, init handshake, main loop |
 | `robot_manager::readRobots`, `robot_manager::RobotParts` | `robot_manager/src/robot_interface/RobotParts.cpp` | Reads `Robots:` into robots and parts; maps each part's joints onto its robot, merges the parts' states and splits the robot's command |
 | `robot_manager::RobotInterfaceBase` | `robot_manager/include/robot_interface/RobotInterfaceBase.h` | Abstract manager-side proxy of one part (`updateSensors`, `updateControl`) |
-| `robot_manager::FMInterfaceTemplate` | `robot_manager/src/robot_interface/FMInterfaceTemplate.cpp` | Default proxy: forwards `State` to mc_rtc and mc_rtc's output as `Command` |
+| `robot_manager::FMInterfaceTemplate` | `robot_manager/src/robot_interface/FMInterfaceTemplate.cpp` | Default proxy: writes the part's `State` into its robot and sends the part's share of the robot's command as `Command` |
 | `robot_manager::RobotInterfaceFactory` | `robot_manager/src/robot_interface/RobotInterfaceFactory.cpp` | Picks the proxy implementation from the part's `interface:` key |
 | `robot_controller::Controller` | `robot_controller/include/robot_controller/Controller.h` | Abstract controller backend; `ControllerMcRtc` wraps `MCGlobalController` |
 
@@ -71,7 +71,7 @@ Robots:
     module: CallM                        # the whole robot's RobotModule
     parts:
       triorb:                            # part name = its uri interface's -n and topic prefix
-        module: triorb                   # the part's own RobotModule
+        module: TriOrb                   # the part's own RobotModule
         prefix: ""                       # the robot is built on this part: names unprefixed
         controller: { mode: velocity }
         robot_interface: { driver: RobotDriverTriOrb, ip: /dev/ttyACM0, port: 0, autostart: true }
@@ -236,10 +236,8 @@ Both sides watch the connection with two checks:
 - **Watchdog**: a process is alive but stalled (for example a
   driver `sync()` blocked because the robot dropped off) is noticed when no
   new message arrives for `network_interface.connection_timeout_ms` (default
-  100 ms). This guard applies to all communication protocols using by URI.
-  Even future implimentation of other communication protocols does not include "Liveliness" checks, a crashed or killed peer still caught.
-
-What each side does:
+  100 ms). This check applies to every protocol, so a crashed or killed peer
+  is caught even by a protocol without liveliness.
 
 | Side | Lost when | Reaction |
 |---|---|---|
@@ -291,8 +289,7 @@ implementation.
 The backend only sees whole robots, named as under `Robots:`. Joint vectors
 follow each robot's reference joint order. The manager merges the states of
 a robot's parts before handing them over, and splits each robot's command
-between its parts afterwards (see
-[ADR 0005](https://github.com/isri-aist/unified_robot_interface/blob/main/docs/adr/0005-the-manager-maps-parts-onto-robots.md)).
+between its parts afterwards.
 The manager relies on these methods of `Controller`:
 
 | Method | When the manager calls it |
@@ -303,7 +300,7 @@ The manager relies on these methods of `Controller`:
 | `initializeRobots()`, `start()` | At startup, once, before the control threads start |
 | `setEncoderValues`, `setEncoderVelocities`, `setJointTorques`, `setBodySensor`, `setForceSensor` | Every tick, with the merged state of each robot, once every part of the robot has sent a state |
 | `initializeRobot(robot, q)` | Once per robot, right after its first merged state |
-| `isRunning()`, `run()` | Every tick; `run()` every `Timestep / RobotTimeStep` ticks |
+| `isRunning()`, `run()` | Every tick; `run()` every `Timestep / controller.time_step` ticks |
 | `command(robot, mode)` | Every tick, once per part, in the part's `controller.mode`; the manager keeps that part's joints |
 | `stop()` | At shutdown |
 

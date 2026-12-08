@@ -58,8 +58,7 @@ Each part uses one of the drivers above.
   `mc_rtc_callm.yaml` is the earlier setup, with `triorb` and `ur5e` as two
   separate robots.
 - They enable `CallMController` (`triorb_driver/test_controllers/callm_controller`),
-  which holds the starting posture and moves `base_yaw` and
-  `ur5e_shoulder_pan_joint` along a sine, so both parts move.
+  which holds the starting posture.
 - The base runs in velocity mode. Its command is the velocity of the planar
   joints `base_x`, `base_y`, `base_yaw`; whether the real TriOrb expects
   body-frame velocities is not settled yet.
@@ -202,8 +201,6 @@ driver must use the current `create()` signature and call
 `ROBOT_DRIVER_EXPORT_ABI_VERSION()`. Otherwise it is refused with
 "built against an incompatible interface".
 
-As of this writing, only `RobotDriverFake`, `rtde_driver` and `ros2_control_driver` do this.
-`kortex_driver`, `xarm_driver` and `triorb_driver` still use the older
-`create(name, ip, port)` signature. `miroki_driver` has the new signature but
-does not export the ABI version. These drivers need that update before they
-load with the current `uri`.
+Every driver listed above does this except `miroki_driver`, which has the new
+signature but does not export the ABI version yet. It needs that update before
+it loads with the current `uri`.

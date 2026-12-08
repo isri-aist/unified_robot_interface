@@ -48,7 +48,7 @@ struct RobotConfig
 ///       callm:
 ///         module: CallM
 ///         parts:
-///           triorb: { module: triorb, prefix: "", robot_interface: {...} }
+///           triorb: { module: TriOrb, prefix: "", robot_interface: {...} }
 ///           ur5e:   { module: UR5e, robot_interface: {...} }  # prefix ur5e_
 ///
 /// An entry without `parts:` (flat) is a robot with one part, named after the
