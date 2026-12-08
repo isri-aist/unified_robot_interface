@@ -1,6 +1,4 @@
-// Parts of one robot in different control modes, and partial state, through
-// the manager seam (spec: .scratch/multi-part-robots/spec.md, "Merging state",
-// "Sensors" and "Splitting commands"; ADR 0006).
+// Parts of one robot in different control modes, and partial state.
 #include "manager_fixture.h"
 
 #include <gtest/gtest.h>
@@ -16,9 +14,7 @@ using namespace manager_test;
 namespace
 {
 
-/// A two-part robot: a base (`prefix: ""`) and an arm under the default
-/// prefix. Robot joints interleave the parts' joints, and the arm's module
-/// order differs from the robot's.
+/// A two-part robot: a base (`prefix: ""`) and an arm (default prefix).
 //
 //   Base module: (base_x, base_y). Arm module: (elbow, shoulder).
 //   Robot: (base_x, <arm>_shoulder, base_y, <arm>_elbow).
@@ -76,8 +72,7 @@ const Joints merged_q{1.0, 20.0, 2.0, 10.0};
 const Joints merged_qd{0.1, 0.4, 0.2, 0.3};
 const Joints merged_tau{5.0, 8.0, 6.0, 7.0};
 
-/// Wait until the backend has had `n` merged positions for `robot`, so that
-/// anything sent alongside them had its chance to arrive.
+/// Wait until the backend has had `n` merged positions for `robot`.
 bool waitForStates(ManagerRig & rig, const std::string & robot, long n = 50)
 {
   return waitFor([&] { return rig.controller().count("setEncoderValues", robot) >= n; });
@@ -237,8 +232,7 @@ TEST(ManagerMixedParts, PartStateOfTheWrongLengthIsAnErrorNamingThePart)
   const auto err = testing::internal::GetCapturedStderr();
 
   EXPECT_TRUE(stopped) << "The manager kept the controller running on a part's state of the wrong length";
-  // The interfaces log their own messages naming themselves: look for a line
-  // naming the part that is about its joints, size or length.
+  // Look for a log line naming the part and the size mismatch.
   const auto report = thrown.value_or("") + "\n" + err;
   const auto namesThePartsSize = [&]
   {

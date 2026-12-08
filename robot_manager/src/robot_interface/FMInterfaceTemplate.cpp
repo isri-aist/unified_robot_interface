@@ -94,7 +94,7 @@ void FMInterfaceTemplate::updateSensors(robot_controller::Controller &)
   }
   catch(const std::exception & e)
   {
-    // A driver bug must not corrupt the robot's state: stop as on a lost link.
+    // An invalid state stops the controller, like a lost connection.
     if(connection_error_.empty()) connection_error_ = e.what();
     return;
   }

@@ -1,6 +1,5 @@
-// A failed part fails its robot, through the manager seam: a part whose init
-// handshake fails drops its whole robot, and losing any part while running
-// stops the controller (spec: .scratch/multi-part-robots/spec.md, ticket 08).
+// A part failing its init handshake drops its whole robot; losing a part
+// while running stops the controller.
 #include "manager_fixture.h"
 
 #include <gtest/gtest.h>

@@ -332,7 +332,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     launchZenohRouter();
   }
 
-  // "robot 'r'" for a flat robot (one part, named after it), "part 'p' of robot 'r'" otherwise.
+  // "robot 'r'" or "part 'p' of robot 'r'", for messages.
   std::unordered_map<std::string, std::string> robot_of_part;
   const auto describePart = [&](const std::string & part) -> std::string
   {
@@ -344,12 +344,12 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     return fmt::format("part '{}' of robot '{}'", part, robot->second);
   };
 
-  // Parts that failed, while building their interface or at their init query.
+  // Parts whose interface could not be built or whose init query failed.
   std::vector<std::string> failed_parts;
   // Robots with a failed part: their other parts are not init-queried.
   std::unordered_set<std::string> failed_robots;
 
-  /* Map each robot's parts onto it, then set up one interface per part */
+  /* Set up robots, part interfaces and communication */
   for(const auto & robot_config : robot_configs_)
   {
     fmt::print("manager init robot {}\n", robot_config.name);
@@ -365,7 +365,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
         continue;
       }
 
-      // The part's settings: what its interface is built from and delivers.
+      // The part's configuration entry.
       mc_rtc::Configuration part_config = part.config;
       try
       {
@@ -458,8 +458,7 @@ void RobotManager::init(const std::atomic<bool> & interrupt)
     fmt::print("[RobotManager] Driver of {} loaded successfully\n", describePart(part_name));
   }
 
-  // A failed part fails its whole robot: drop the robot with all its parts,
-  // and stop the parts' interfaces spawned here. Half a robot is never run.
+  // A failed part drops its whole robot and stops the interfaces spawned for it.
   std::unordered_map<std::string, pid_t> dropped_processes;
   for(const auto & robot_config : robot_configs_)
   {
@@ -571,7 +570,7 @@ void RobotManager::launchZenohRouter()
 }
 
 // TODO: move all configuration processing (defaults, validation, DriverPaths)
-// out of RobotManager into its own class; Removing dependency on mc_rtc
+// out of RobotManager into its own component; Removing dependency on mc_rtc
 ManagerConfig readManagerConfig(const mc_rtc::Configuration & config, double timestep)
 {
   if(!config.has("Robots"))
@@ -609,13 +608,13 @@ void RobotManager::mainThread(size_t step_size, const std::atomic<bool> & interr
       return;
     }
 
-    // Each part writes its state into its robot, then each robot passes its
-    // merged state on (and is initialized once every part has sent one).
+    // Parts write their states into their robots, then each robot passes its
+    // merged state to the controller.
     for(auto & [part_name, interface] : interfaces_) interface->updateSensors(*controller_);
     for(auto & [robot_name, robot] : robots_) robot->updateSensors(*controller_);
 
-    // A lost part leaves the controller running on its robot's stale state:
-    // stop. The other parts' interfaces hold their machine once commands stop.
+    // A lost part leaves the controller running on stale state: stop. The
+    // other parts' interfaces hold their robot once commands stop.
     for(auto & [part_name, interface] : interfaces_)
     {
       if(const auto error = interface->connectionError(); !error.empty())

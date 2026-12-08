@@ -1,5 +1,4 @@
-// The manager built in-process from a configuration and a fake controller
-// backend, with one flat robot: today's behaviour, through the manager seam.
+// A flat robot behaves as before parts were added.
 #include "manager_fixture.h"
 
 #include <gtest/gtest.h>

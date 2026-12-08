@@ -1,11 +1,5 @@
-// Startup checks: the manager refuses to start when `Robots:` does not
-// describe the controller's robots correctly, with an error naming the robot,
-// the part and the joint or key involved (spec:
-// .scratch/multi-part-robots/spec.md, ticket 06).
-//
-// Checks that need the controller's joint names go through the manager seam;
-// pure configuration errors go through readRobots(), which the manager uses
-// to read `Robots:`.
+// Startup checks: the manager refuses a `Robots:` section that does not
+// match the controller's robots, with an error naming what is wrong.
 #include "manager_fixture.h"
 
 #include <robot_interface/RobotParts.h>
@@ -145,8 +139,7 @@ TEST(ManagerStartupChecks, FlatRobotTheControllerDoesNotHaveIsRefused)
 {
   ManagerRig rig;
   RobotOptions options;
-  // A module the backend knows nothing of: addRobot() then gives the
-  // controller no robot of that name either.
+  // An unknown module: the controller has no robot of that name either.
   options.module = "NotLoaded";
   const auto robot = rig.addRobot("ur", options);
 

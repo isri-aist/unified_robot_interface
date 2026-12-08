@@ -1,12 +1,9 @@
 #pragma once
 
-// In-process rig for testing the whole manager: a fake controller backend
-// (scripted commands, recorded states), and one in-process RobotInterface per
-// robot running a fake driver that records what it is commanded. Everything
-// talks over Zenoh, with topic names unique to the running test, through a
-// Zenoh router of the rig's own on a Unix socket unique to the process and the
-// rig: no multicast scouting and no shared memory, so tests running at the
-// same time in other processes neither meet nor share anything.
+// In-process rig for testing the whole manager: a fake controller backend and
+// one in-process RobotInterface with a fake driver per part. Each rig runs its
+// own Zenoh router on a Unix socket, so tests in parallel processes do not
+// interfere.
 //
 //   ManagerRig rig;
 //   const auto arm = rig.addRobot("arm", {.mode = "position"});
@@ -14,10 +11,7 @@
 //   rig.startManager();
 //   EXPECT_TRUE(waitFor([&] { return rig.probe(arm).received("servoJ", {1.0, 2.0, 3.0}); }));
 //
-// A robot with several parts: one in-process interface (and fake driver) per
-// part, keyed by the part's full name. The backend answers robotJointNames()
-// and moduleJointNames() from tables set with
-// FakeController::setRobotJointNames() and setModuleJointNames():
+// A robot with several parts; the test sets the backend's joint names:
 //
 //   const auto base = rig.partName("base");
 //   const auto arm = rig.partName("arm");
@@ -82,9 +76,8 @@ inline bool waitFor(const std::function<bool()> & condition, std::chrono::millis
   return condition();
 }
 
-/// `n` written with the letters a-p (base 16), for file names that must not
-/// contain digits: the configuration delivered to a part carries the path of
-/// its session's Zenoh configuration, and tests search it for numbers.
+/// `n` written with the letters a-p, for file names without digits: tests
+/// search the delivered configuration, which contains these paths, for numbers.
 inline std::string lettersOf(unsigned long n)
 {
   std::string letters;
@@ -756,11 +749,8 @@ public:
     return prefix_ + suffix;
   }
 
-  /// Network settings shared by the manager side and the interface side:
-  /// Zenoh sessions connected to the rig's router only, without shared memory.
-  /// (Through `protocol` alone, URI can only turn shared memory on, with
-  /// `zenoh/shm`; plain `zenoh` keeps Zenoh's default, on. Hence a whole
-  /// Zenoh configuration file.)
+  /// Network settings shared by the manager and the interfaces: connect to
+  /// the rig's router only, without shared memory.
   mc_rtc::Configuration network() const
   {
     mc_rtc::Configuration network;
@@ -801,10 +791,8 @@ public:
     return prefix_ + suffix;
   }
 
-  /// Add a robot with `parts:` under `Robots:`, of RobotModule `module`, and
-  /// start the in-process interface of each part whose `start_interface` is
-  /// set. Returns the robot's full name. The joint name tables (the robot's
-  /// and each part module's) are left to the test.
+  /// Add a robot with `parts:` under `Robots:` and start each part's
+  /// interface whose `start_interface` is set. Returns the robot's full name.
   std::string addRobotWithParts(const std::string & suffix,
                                 const std::string & module,
                                 const std::vector<PartSpec> & parts)

@@ -1,10 +1,5 @@
-// Startup fixes for robots with several parts (spec:
-// .scratch/multi-part-robots/spec.md):
-// - a part whose manager-side interface cannot be built is a failed part: it
-//   drops its whole robot, as a part failing its init handshake does;
-// - the time-step checks name the part and its robot;
-// - a robot's velocities reach the controller only when every part's latest
-//   state has them, cycle by cycle.
+// A part without an interface drops its robot, time-step errors name the
+// part, and velocities are passed only when every part reports them.
 #include "manager_fixture.h"
 
 #include <robot_interface/RobotParts.h>
@@ -31,8 +26,7 @@ DriverState stateOf(const Joints & q)
   return state;
 }
 
-/// A manager-side interface type RobotInterfaceFactory does not know: it
-/// returns no interface for a part configured with it.
+/// An interface type RobotInterfaceFactory does not know.
 const std::string unknown_interface = "no_such_interface";
 
 /// A two-part robot: a base (`prefix: ""`) and an arm (default prefix).
@@ -68,8 +62,7 @@ TwoPartRobot addTwoPartRobot(ManagerRig & rig, PartOptions base = {}, PartOption
   return r;
 }
 
-/// Make the manager unable to build `part`'s interface (of robot `robot`; a
-/// flat robot's part is the robot itself).
+/// Make the manager unable to build `part`'s interface.
 void breakInterfaceOf(ManagerRig & rig, const std::string & robot, const std::string & part)
 {
   auto entry = rig.config()("Robots")(robot);

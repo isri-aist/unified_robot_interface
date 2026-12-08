@@ -1,7 +1,5 @@
-// Robots made of several parts, through the manager seam: each part is an
-// in-process interface with its own fake driver, and the fake backend sees
-// whole robots only (spec: .scratch/multi-part-robots/spec.md, ADRs 0005 and
-// 0006).
+// Robots made of several parts: each part has its own fake driver, and the
+// backend sees whole robots only.
 #include "manager_fixture.h"
 
 #include <robot_interface/RobotParts.h>
@@ -43,9 +41,7 @@ PartOptions partOf(const std::string & module, std::optional<std::string> prefix
   return options;
 }
 
-/// A two-part robot, built on its base (`prefix: ""`), with an arm under the
-/// default prefix. Robot joints interleave the parts' joints, and the arm's
-/// module order differs from the robot's.
+/// A two-part robot: a base (`prefix: ""`) and an arm (default prefix).
 struct TwoPartRobot
 {
   std::string robot;
@@ -282,11 +278,7 @@ TEST(ManagerRobotParts, FlatRobotRunsAlongsideARobotWithParts)
   EXPECT_TRUE(waitFor([&] { return backend.runs > 0; }));
 }
 
-// Every manager configuration shipped in robot_manager/etc/ (a file with a
-// `Robots:` section; the others there are driver configurations) must be read.
-// The flat ones read as robots of one part named after the robot, with an
-// empty prefix; the CallM ones, with `parts:`, as the robot `callm` made of the
-// parts `triorb` (prefix "") and `ur5e` (prefix "ur5e_").
+// Every manager configuration in robot_manager/etc/ can be read.
 TEST(ManagerEtcConfigurations, EveryConfigurationIsReadAsFlatOrCallMRobots)
 {
   namespace fs = std::filesystem;

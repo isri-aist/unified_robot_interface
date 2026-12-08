@@ -28,8 +28,7 @@ std::string where(const std::string & robot, const std::string & part)
   return fmt::format("part '{}' of robot '{}'", part, robot);
 }
 
-/// Fill a part's defaults and check its required keys, as flat entries always
-/// were.
+/// Fill a part's defaults and check its required keys.
 void processPartSettings(mc_rtc::Configuration & config,
                          double timestep,
                          const std::string & robot,
@@ -59,6 +58,7 @@ void processPartSettings(mc_rtc::Configuration & config,
     }
   }
 
+  // TODO: is "network_interface" only include "protocol"?
   if(!config.has("network_interface")) config.add("network_interface");
   if(!config("network_interface").has("protocol"))
   {
@@ -81,8 +81,7 @@ std::string PartConfig::prefix() const
 std::vector<RobotConfig> readRobots(const mc_rtc::Configuration & robots, double timestep)
 {
   std::vector<RobotConfig> result;
-  /// Part name -> the robot it was first seen in: part names are unique
-  /// across the fleet (they are interface names and Zenoh keys).
+  /// Part name -> the robot it was first seen in. Part names must be unique.
   std::unordered_map<std::string, std::string> part_robot;
   for(const auto & robot_name : robots.keys())
   {
@@ -120,7 +119,7 @@ std::vector<RobotConfig> readRobots(const mc_rtc::Configuration & robots, double
     }
     else
     {
-      // A flat entry: one part named after the robot, the entry its settings.
+      // A flat entry: one part named after the robot.
       mc_rtc::Configuration config;
       if(entry.has("base"))
       {
@@ -129,7 +128,7 @@ std::vector<RobotConfig> readRobots(const mc_rtc::Configuration & robots, double
       }
       config.load(entry);
       processPartSettings(config, timestep, robot_name, robot_name);
-      // A flat entry's part has no prefix, whatever the entry or its base say.
+      // A flat entry's part has no prefix.
       config.add("prefix", std::string{});
 
       PartConfig part;
@@ -299,8 +298,7 @@ void RobotParts::updateSensors(robot_controller::Controller & gc)
 
   gc.setEncoderValues(name_, q_);
 
-  // Velocities and torques only when every part reports them: otherwise the
-  // controller falls back to its own estimate rather than half-invented values.
+  // Pass velocities and torques only if every part reports them.
   const auto merged = [this](std::vector<double> robot_comm::State::* field) -> std::optional<std::vector<double>>
   {
     std::vector<double> values(q_.size(), 0.0);

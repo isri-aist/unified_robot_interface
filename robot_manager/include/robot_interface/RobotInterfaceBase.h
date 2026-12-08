@@ -19,20 +19,16 @@ enum ControlMode
   TORQUE
 };
 
-/// Manager-side proxy of one part (see GLOSSARY.md, Part): turns the part's
-/// State messages into its robot's state, and its robot's command into the
-/// part's Command messages, through the RobotParts set with setRobot(). Each
-/// part is an interface of its own: own name and Zenoh key, own init
-/// handshake, own delivered configuration. Subclass it for parts that need
-/// custom behavior (see docs/RobotManager.md).
+/// Manager-side proxy of one part: turns its State messages into its robot's
+/// state, and its robot's command into Command messages. Subclass it for
+/// parts that need custom behavior (see docs/RobotManager.md).
 class RobotInterfaceBase
 {
 public:
   RobotInterfaceBase() = default;
 
-  /// \param name Part name (PartConfig::name; for a flat entry, the robot's
-  /// key under `Robots:`).
-  /// \param config The part's settings (PartConfig::config).
+  /// \param name Part name.
+  /// \param config The part's configuration entry.
   /// \param buffer_size Size of the state buffer.
   RobotInterfaceBase(std::string name, mc_rtc::Configuration config, uint8_t buffer_size)
   : name_(std::move(name)), config_(std::move(config)), dt_(config_("controller")("time_step")),
@@ -48,13 +44,9 @@ public:
   virtual void reset() = 0;
   virtual void stop() = 0;
 
-  /// Write the part's latest state into its robot (robot().setState()). The
-  /// manager then passes the robot's merged state to `gc`
-  /// (RobotParts::updateSensors()).
+  /// Write the part's latest state into its robot.
   virtual void updateSensors(robot_controller::Controller & gc) = 0;
-  /// Send the part its share of its robot's command
-  /// (robot().command(name(), mode, gc)), in the part's `controller.mode`.
-  /// Sends nothing until the robot is initialized.
+  /// Send the part its share of its robot's command.
   virtual void updateControl(robot_controller::Controller & gc) = 0;
 
   /// True once every part of this robot has sent its first state. The
@@ -67,7 +59,7 @@ public:
 
   /// Why the connection to the part counts as lost, or empty while it is
   /// fine. The manager stops the controller as soon as one part reports an
-  /// error, naming the part. Updated by updateSensors().
+  /// error. Updated by updateSensors().
   [[nodiscard]] virtual std::string connectionError() const
   {
     return {};
@@ -94,38 +86,35 @@ public:
   // TODO: use loadConfig instead of constructor to process
   void loadConfig(const mc_rtc::Configuration & config);
 
-  /// Set the communication used to talk to the part's `uri interface`.
+  /// Set the communication used to talk to the part.
   void setCommunication(std::unique_ptr<robot_comm::Communication> communication)
   {
     communication_ = std::move(communication);
   }
 
-  /// The robot this part belongs to. Set by the manager once, after
-  /// construction and before the first updateSensors(); it outlives the
-  /// interface.
+  /// Set the robot this part belongs to. It must outlive the interface.
   void setRobot(RobotParts & robot)
   {
     robot_ = &robot;
   }
 
-  /// The robot this part belongs to (see setRobot()). Undefined before
-  /// setRobot().
+  /// The robot this part belongs to. Only valid after setRobot().
   [[nodiscard]] RobotParts & robot() const
   {
     return *robot_;
   }
 
-  /// Part name: the interface's name and Zenoh key.
+  /// Part name.
   [[nodiscard]] const std::string & name() const
   {
     return name_;
   }
-  /// The part's settings (PartConfig::config), delivered by the init query.
+  /// The part's configuration entry.
   [[nodiscard]] const mc_rtc::Configuration & config() const
   {
     return config_;
   }
-  /// The part's control period [s] (`controller.time_step`).
+  /// Part control period [s] (`controller.time_step`).
   [[nodiscard]] double dt() const
   {
     return dt_;
@@ -135,7 +124,7 @@ public:
     return buffer_size_;
   }
 
-  /// Communication used to talk to the part's `uri interface`.
+  /// Communication used to talk to the part.
   [[nodiscard]] robot_comm::Communication & communication()
   {
     return *communication_;

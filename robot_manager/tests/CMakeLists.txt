@@ -36,8 +36,8 @@ gtest_discover_tests(
 )
 
 # ── In-process manager tests (fake backend, in-process interfaces) ──
-# manager_fixture.h is the shared rig; later suites reuse it. robot_manager does
-# not link the manager-side robot_interface it uses, so link it here as uri does.
+# robot_manager does not link the manager-side robot_interface library, so link
+# it here as uri does.
 add_executable(test_manager_flat_robot test_manager_flat_robot.cpp)
 target_link_libraries(
   test_manager_flat_robot
@@ -113,8 +113,7 @@ gtest_discover_tests(
   TIMEOUT 60
 )
 
-# Startup fixes: a part without an interface fails its robot, time-step errors
-# name the part, velocities only when every part reports them.
+# Parts without an interface, time-step errors, velocity merging.
 add_executable(test_manager_fix_round test_manager_fix_round.cpp)
 target_link_libraries(
   test_manager_fix_round
